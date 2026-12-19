@@ -1,0 +1,1216 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>屏蔽游戏（学生版）</title>
+<hta:application id="app" border="thin" caption="yes" sysmenu="yes" maximizebutton="no"
+    minimizebutton="yes" scroll="no" innerborder="yes" selection="no" contextmenu="no"
+    navigable="no" />
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 13px; color: #1f2937; background: #eef1f6; overflow: hidden;
+  }
+  .wrap { padding: 14px 16px 0 16px; }
+
+  /* 渐变页头：标题 + 副标题 + 状态徽章同行 */
+  .head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    background: linear-gradient(135deg, #2f6fed 0%, #5b8cff 55%, #7fa8ff 100%);
+    color: #fff; border-radius: 14px; padding: 13px 16px; margin-bottom: 12px;
+    box-shadow: 0 8px 20px rgba(47, 111, 237, .28);
+  }
+  h1 { font-size: 17px; margin: 0 0 4px 0; font-weight: 600; letter-spacing: .5px; }
+  .sub { color: rgba(255, 255, 255, .88); font-size: 12px; margin: 0; line-height: 1.5; }
+  .head-state { font-size: 12px; color: rgba(255, 255, 255, .92); white-space: nowrap; margin-top: 3px; }
+
+  /* 卡片：圆角 + 阴影，间距统一 12px */
+  .card {
+    background: #fff; border: none; border-radius: 14px;
+    padding: 13px 15px; margin-bottom: 12px;
+    box-shadow: 0 2px 10px rgba(17, 24, 39, .07);
+  }
+  .card-title { font-size: 12px; font-weight: 600; color: #6b7280; letter-spacing: .6px; margin-bottom: 9px; }
+  .stateline { font-size: 14px; }
+
+  /* 状态徽章：灰=读取中，绿=未屏蔽，红=已屏蔽 */
+  .badge {
+    display: inline-block; padding: 3px 11px; border-radius: 999px;
+    font-size: 12px; margin-left: 6px; font-weight: 600;
+    background: #f3f4f6; color: #6b7280; border: 1px solid #e5e7eb;
+  }
+  .on { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+  .off { background: #dcfce7; color: #15803d; border-color: #bbf7d0; }
+
+  /* 按钮：主蓝 / 危红 / 中性灰 */
+  button {
+    font-family: inherit; font-size: 13px; padding: 8px 18px; border-radius: 9px;
+    border: 1px solid #d1d5db; background: #f9fafb; color: #374151; cursor: pointer;
+    transition: background .12s ease, border-color .12s ease;
+  }
+  button:hover { background: #f3f4f6; border-color: #c7cdd6; }
+  button.primary {
+    background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600;
+    box-shadow: 0 3px 8px rgba(47, 111, 237, .25);
+  }
+  button.primary:hover { background: #255ccd; border-color: #255ccd; }
+  button.danger {
+    background: #fff; color: #c0392b; border-color: #efb4ad; font-weight: 600;
+  }
+  button.danger:hover { background: #fdf0ee; border-color: #e3968d; }
+  button.neutral { background: #fff; color: #1f2937; }
+  button.neutral:hover { background: #f3f4f6; }
+  button:disabled { opacity: .5; cursor: default; box-shadow: none; }
+
+  input[type=password], input[type=text] {
+    font-family: inherit; font-size: 13px; padding: 8px 10px; border-radius: 9px;
+    border: 1px solid #d1d5db; width: 180px; background: #fff;
+  }
+  input:focus { outline: none; border-color: #2f6fed; box-shadow: 0 0 0 3px rgba(47, 111, 237, .15); }
+  .row { margin-top: 8px; }
+  .row > * { vertical-align: middle; }
+  .killlab { margin-left: 12px; color: #4b5563; font-size: 13px; }
+  .hint { color: #8a8f98; font-size: 12px; margin-top: 7px; line-height: 1.5; }
+
+  /* 日志：深色终端风 */
+  .log {
+    font-family: Consolas, "Courier New", monospace; font-size: 12px;
+    background: #111827; color: #d1d5db; border-radius: 14px; padding: 11px 13px;
+    height: 132px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+    margin: 0 0 14px 0; box-shadow: inset 0 1px 4px rgba(0, 0, 0, .45);
+    line-height: 1.55;
+  }
+  .log .ok { color: #4ade80; }
+  .log .err { color: #f87171; }
+  .log .dim { color: #94a3b8; }
+  .warn { color: #c0392b; }
+</style>
+</head>
+<body onload="init()">
+<div class="wrap">
+  <div class="head">
+    <div class="head-txt">
+      <h1>屏蔽游戏（学生版）</h1>
+      <div class="sub">屏蔽 1044 个游戏 / 视频站点域名（724 基础 + 157 裸域 + 163 追加），一键生效</div>
+    </div>
+    <div class="head-state">当前状态：<span id="state" class="badge">读取中…</span></div>
+  </div>
+
+  <div class="card" id="setupCard" style="display:none">
+    <div class="card-title">设置密码</div>
+    <div class="row" style="margin-top:0">
+      <input type="password" id="pwNew" placeholder="设置解除密码">
+      <input type="password" id="pwNew2" placeholder="再次输入" style="margin-left:8px"
+             onkeydown="if(window.event.keyCode==13)doSetup()">
+      <button class="primary" id="btnSetup" onclick="doSetup()">设置密码</button>
+    </div>
+    <div class="hint">首次运行必须先设置密码，两次输入一致后才能继续。</div>
+    <div class="row"><span id="setupmsg" class="hint" style="color:#c0392b"></span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">屏蔽控制</div>
+    <div class="row" style="margin-top:0">
+      <button id="btnBlock" class="primary" onclick="askBlock()">立即屏蔽</button>
+      <label class="killlab">
+        <input type="checkbox" id="chkKill" checked>
+        关闭浏览器使其立即生效
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">解除屏蔽</div>
+    <div class="row" style="margin-top:0">
+      <input type="password" id="pw" placeholder="输入解除密码" disabled
+             onkeydown="if(window.event.keyCode==13)doUnblock()">
+      <button id="btnUnblock" class="danger" onclick="doUnblock()">解除屏蔽</button>
+      <span id="pwmsg" class="hint" style="margin-left:8px"></span>
+    </div>
+    <div class="hint">输入密码后才能解除；连续输错 3 次会锁定 30 秒。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">DNS 保护</div>
+    <div class="row" style="margin-top:0">
+      <button id="btnDnsCheck" class="neutral" onclick="dnsCheck()">DNS 健康检测</button>
+      <button id="btnDnsSet" class="primary" onclick="dnsSet()">切换公共 DNS</button>
+      <button id="btnDnsRestore" class="neutral" onclick="dnsRestore()">恢复自动 DNS</button>
+    </div>
+    <div class="hint">检测：系统解析 vs 223.5.5.5 逐域对比；切换前把当前 DNS 备份到 %ProgramData%\kidsblock-dnsbak.json，恢复按备份逐卡还原，备份不存在时不猜默认值。</div>
+  </div>
+
+  <div id="log" class="log"></div>
+</div>
+
+<script type="text/javascript">
+/* ============================================================
+   基础对象与常量
+   ============================================================ */
+var fso = new ActiveXObject("Scripting.FileSystemObject");
+var sh  = new ActiveXObject("WScript.Shell");
+var NL  = "\r\n";
+
+var PWD_SALT = "DSH::";
+/* 密码哈希存于 %ProgramData%\kidsblock.pw（小写 hex，无硬编码口令） */
+var PW_PATH = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock.pw");
+
+/* 本工具标记 */
+var MARK_HEAD = "# ==== KIDS-BLOCK BEGIN ====";
+var MARK_TAIL = "# ==== KIDS-BLOCK END ====";
+/* 旧版标记（解除时两族一并清除） */
+var OLD_HEAD  = "# ==== BLOCK-BILIBILI-DOUYIN-POKI BEGIN ====";
+var OLD_TAIL  = "# ==== BLOCK-BILIBILI-DOUYIN-POKI END ====";
+
+/* 1044 个域名：724 基础 + 157 裸域 + 163 追加（delta+4399 + round8 + round9 poki + round10 channels）；B/D/G 共 16 个放行域已排除、不拦 */
+var DOMAINS = [
+  "www.douyin.com","douyin.com","www.iesdouyin.com","iesdouyin.com","api.amemv.com","www.amemv.com","amemv.com","www.2345.com",
+  "www.duba.com","www.bilibili.com","bilibili.com","live.bilibili.com","poki.com","poki.homes","poki.us.org","360.com",
+  "www.360kuai.com","v.qq.com","www.v.qq.com","m.v.qq.com","www.iqiyi.com","iqiyi.com","m.iqiyi.com","www.youku.com",
+  "youku.com","m.youku.com","www.kuaishou.com","kuaishou.com","gifshow.com","www.gifshow.com","123.sogou.com","www.msn.cn",
+  "api.msn.com","assets.msn.cn","msn.yidianzixun.com","wy.602.com","rxcq.4366ga.com","www.4399.com","360kan.com","www.360kan.com",
+  "tv.360kan.com","www.ccw.site","ccw.site","pclce-web.demo.fis.ink","hmcl.huangyuhui.net","mc.js.cool","play.mc.js.cool","www.mc.js.cool",
+  "play1.mc.js.cool","play2.mc.js.cool","play3.mc.js.cool","eaglercraft.ir","imc.re","ws.imc.re","mcjs.cc","play.mcjs.cc",
+  "crazygames.today","www.crazygames.nl","zh.crazygames.plus","crazygames.plus","www.crazygames.com","fe-static.xhscdn.com","www.xiaohongshu.com","sns-video-qc.xhscdn.com",
+  "apm-fe.xiaohongshu.com","www.bloxd.net","bloxd.net","bloxd.io","www.bloxd.io","www.silvergames.com","io-game.com","www.io-game.com",
+  "cn.pigame.cc","www.cn.pigame.cc","iogamesonly.com","www.iogamesonly.com","www.coolmathgames.com","pigame.cc","www.pigame.cc","mc.163.com",
+  "www.taptap.cn","www.4k99.com","4k99.com","playhop.com","easegame.com","www.7k7k.com","7k7k.com","xiaoyouxi.2345.com",
+  "mc.lcrstem.top","news.4399.com","www.2144.cn","www.3366.com","www.3839.com","www.yx007.com","www.sjxyx.com","www.game.com.cn",
+  "www.caihongtang.com","www.6949.com","www.yx99.com","youxi.baidu.com","www.newyx.net","www.439pk.com","www.joqoo.com","flash.17173.com",
+  "www.xiaoyouxi.cn","www.2125.com","www.ku4399.com","www.3264.cn","pk.4399.com","www.gx22.com","www.yx8.cn","www.001200.com",
+  "box.4399.com","www.5068.com","www.456.net","xyx.duowan.com","www.gameyes.com","pc.duowan.com","www.hahayouxi.com","flash.178.com",
+  "www.1238.com","www.55gg.com","www.7273.com","www.789.com.cn","www.pcgames.com.cn","www.pipiflash.com","www.ugege.com","www.55224.com",
+  "www.321xyx.com","www.7k8k.com","www.flash512.com","www.yx009.com","www.5523.com","www.ganzhe.com","www.4299.com","www.078.com",
+  "www.97958.com","www.qk100.com","www.8075.com","xiaoyouxi.5b.com","www.f96.net","www.game773.com","www.9191.com","www.2214.cn",
+  "www.5353.com","www.10flash.net","www.digua123.com","www.ttxyx.com","www.499pk.com","www.886.com","www.333ba.com","www.xuegao.com",
+  "www.9flasher.com","www.7k7k.la","www.4399.net","www.5dplay.net","www.3527.com","www.7pk.com","www.5151.com","www.91yaya.com",
+  "www.duduyouxi.com","game.baofeng.com","www.7k77.net","www.kaiji123.com","www.4899.com","www.4933.cn","www.it.com.cn","www.flash.cn",
+  "www.f8f8.com","www.32012.com","www.5253.com","www.55277.com","www.38q.cn","www.4349.cn","www.175175.com","www.lg555.com",
+  "www.free8.net","www.4455.com.cn","www.4699.com","www.2399g.com","www.1836.com","www.llkxyx.com","www.f7k7k.com","www.game115.com",
+  "www.7k7k.org.cn","www.k7k7k.com","www.mogu.cc","www.onlinedown.net","www.4usky.com","www.886.la","www.54361.com","www.8561.net",
+  "www.haojh88.cn","7k-7k.com","www.7k7k.tv","www.527play.com","www.73xy.com","www.55840.com","7k7k-com.com","www.75xyx.com",
+  "www.7k7ks.com","www.baiduxyx.com","www.669e.com","www.7k7kla.com","www.7k7k-4399.com","f133.com","www.9841.cn","www.maidou5.com",
+  "www.9877.cc","baidu.456bus.cn","www.hanflash.com","k7k7k.com","www.uc516.com","www.7k7kgame.cn","game.fzxiu.com.cn","www.66box.com",
+  "www.10fg.com","www.douban.com","www.wuwu8.com","www.6324.cn","box.4199.cn","www.6224.cn","www.v6v6.net","www.liuld.cn",
+  "www.8ux.cn","www.jingcaiyouxi.cn","www.youxiboy.com","www.kpfans.com","www.g165.com","www.173173.com","game.3339.cn","www.139xyx.com",
+  "xiaoyouxi.in","619e.com.cn","www.137v.com","www.7wa.cn","www.ppkp.net","www.4399xyx.net","www.7k7kxiaoyouxi.com.cn","www.54171.cn",
+  "00791.com","7k7k.k7k7k.com","www.xiaoyouxi.tv","yx160.com","www.kaixin.com.vc","www.333kp.com","www.alimama.com","blog.jrj.com.cn",
+  "www.7k7k.cc","www.ahfeixi.gov.cn","www.7k7k.com.co","www.7k7k.in","www.aqsw.gov.cn","yuerbang.yaolan.com","www.78m.com","886.la",
+  "www.my3499.com","www.2366.com","131498.com","9110.com","www.fwol.cn","www.60aa.com","www.freeworldgroup.com","xyx.5ding.com",
+  "www.4379.com","7k7k4399.info","www.334700.com","www.bushezhang.com","7k7k4399.cn","www.hao-game.com","www.a5b6.com","desk.kuyue.com",
+  "www.dayouxi.org","www.7k7k4399.cn","www.917k7k.com","www.sujiade.cn","xyx.hao123.com","sf.tzyx.youxi567.com","web.7k7k.com","news.7k7k.com",
+  "ssjj.4399.com","my.4399.com","cz.4399.com","v.4399pk.com","www.4399.cn","web.4399.com","www.jogos.com","ixigua.com",
+  "www.ixigua.com","m.ixigua.com","v.douyin.com","api.douyin.com","douyinstatic.com","www.douyinstatic.com","douyinvod.com","www.douyinvod.com",
+  "huoshan.com","www.huoshan.com","pipixia.com","www.pipixia.com","mgtv.com","www.mgtv.com","hunantv.com","www.hunantv.com",
+  "huya.com","www.huya.com","douyu.com","www.douyu.com","miguvideo.com","www.miguvideo.com","tv.sohu.com","b23.tv",
+  "m.bilibili.com","api.bilibili.com","weishi.com","www.weishi.com","meipai.com","www.meipai.com","miaopai.com","www.miaopai.com",
+  "pptv.com","www.pptv.com","www.poki.com","steampowered.com","www.steampowered.com","store.steampowered.com","steamcommunity.com","steamstatic.com",
+  "steammobile.com","steam-chat.com","steamgames.com","s.team","epicgames.com","www.epicgames.com","store.epicgames.com","epicgames.dev",
+  "unrealengine.com","epic.com","battle.net","www.battle.net","blizzard.com","diablo3.blizzard.cn","overwatch.blizzard.cn","hearthstone.blizzard.cn",
+  "starcraft2.blizzard.cn","heroesofthestorm.blizzard.cn","warcraft.blizzard.cn","riotgames.com","riot.com","lolesports.com","valorant.com","leagueoflegends.com",
+  "mihoyo.com","www.mihoyo.com","hoyoverse.com","genshin.hoyoverse.com","ys.mihoyo.com","bbs.mihoyo.com","api.mihoyo.com","sr.mihoyo.com",
+  "zzz.mihoyo.com","bh3.mihoyo.com","starrails.com","games.qq.com","www.games.qq.com","pvp.qq.com","smoba.qq.com","pubgm.qq.com",
+  "cf.qq.com","dnfsf.qq.com","dnf.qq.com","wzry.qq.com","hok.qq.com","lpl.qq.com","qqgame.qq.com","game.qq.com",
+  "jk.qq.com","jd.qq.com","qq.com.cn","wegame.com","www.wegame.com.cn","wegame.com.cn","game.163.com","games.163.com",
+  "ty.163.com","jx3.163.com","h5.163.com","163.com.cn","game.bilibili.com","www.game.bilibili.com","biligame.com","www.biligame.com",
+  "taptap.com","www.taptap.com","taptap.cn","4399.com","3366.com","2144.cn","17173.com","www.17173.com",
+  "gameres.17173.com","douyu.com.cn","100bt.com","seer.100bt.com","roco.100bt.com","mole.100bt.com","5173.com","www.5173.com",
+  "5173.com.cn","u.taobao.com","mc.netease.com","mcgame.netease.com","roblox.com","www.roblox.com","roblox.cn","rbxcdn.com",
+  "ea.com","origin.com","eaplay.com","ubisoft.com","ubi.com","rockstargames.com","socialclub.rockstargames.com","xbox.com",
+  "playstation.com","nintendo.com","nintendo.co.jp","discord.com","discordapp.com","twitch.tv","www.twitch.tv","twitchcdn.net",
+  "3g.qq.com","dougame.com","gameloft.com","netmarble.com","supercell.com","clashofclans.com","space.bilibili.com","biliimg.com",
+  "hdslb.com","v.iqiyi.com","iqiyipic.com","71.am","v.youku.com","tudou.com","www.tudou.com","youkucdn.com",
+  "vv.video.qq.com","video.qq.com","v.qq.com.cn","qqvideo.com","sohu.com.cn","le.com","www.le.com","v.ixigua.com",
+  "migu.cn","www.migu.cn","video.migu.cn","cctv.com.cn","yangshipin.com","tv.cctv.com","ifeng.com.cn","v.ifeng.com",
+  "fun.tv","baofeng.com","douyincdn.com","douyinpic.com","v.kuaishou.com","kwimgs.com","xiaohongshu.com","xhscdn.com",
+  "kuaishouapp.com","douyucdn.cn","huyaimg.com","zhanqi.tv","www.zhanqi.tv","egame.qq.com","inke.cn","huajiao.com",
+  "immomo.com","6.cn","yizhibo.com","chushou.tv","cc.163.com","liveplatform.taobao.com","live.jd.com","youtube.com",
+  "www.youtube.com","m.youtube.com","youtu.be","googlevideo.com","ytimg.com","youtube-nocookie.com","netflix.com","www.netflix.com",
+  "nflxvideo.net","nflximg.net","nflxso.net","disneyplus.com","disneyplus.com.cn","dssott.com","hulu.com","primevideo.com",
+  "max.com","hbomax.com","tv.apple.com","vimeo.com","dailymotion.com","tiktok.com","www.tiktok.com","tiktokcdn.com",
+  "kick.com","trovo.live","qiyi.com","www.qiyi.com","api.iqiyi.com","inter.iqiyi.com","video.iqiyi.com","cache.video.iqiyi.com",
+  "intel.iqiyi.com","youku.com.cn","api.m.youku.com","vali-douyinvod.com.cn","video.qq.com.cn","w.qq.com.cn","mgtv.com.cn","pcvideo.mgtv.com",
+  "hunantv.com.cn","cmvideo.cn","www.cmvideo.cn","yangshipin.cn","ixigua.com.cn","iesdouyin.com.cn","haokan.com","www.haokan.com",
+  "weishi.qq.com","kuaishou.com.cn","api.kuaishou.com","gifshow.com.cn","douyin.com.cn","snssdk.com","bytedance.com.cn","xiaohongshu.com.cn",
+  "api.xiaohongshu.com","xhslink.com","www.xhslink.com","pipix.com","izuiyou.com","bilibili.cn","bilibili.com.cn","miniworld.com",
+  "www.miniworld.com","miniworld.com.cn","miniworld.cn","minimc.com","minimc.net","eggy.163.com","eggyparty.com","eggy.cn",
+  "sky.163.com","skykidsgame.com","id5.163.com","identityv.cn","ymzx.qq.com","xskji.com","xjpd.com","kuaiwan.com",
+  "www.kuaiwan.com","ldmnq.com","mumu.163.com","mumuyouxi.com","clashofclans.cn","brawlstars.com","miniworldgame.com","babybus.com",
+  "www.babybus.com","babybus.cn","babybus.com.cn","bewa.com","beva.cn","bqkids.com","hongen.com","ihuman.com",
+  "hongen.cn","kaishustory.com","kaishu.com","edodo.cn","xblen.com","ddbbq.cn","msn.com","www.msn.com",
+  "msn.cn","cn.msn.com","msn.com.cn","toutiao.com","www.toutiao.com","toutiaoimg.com","ibytedtos.com","news.qq.com",
+  "inews.qq.com","news.qq.com.cn","news.163.com","c.m.163.com","news.163.com.cn","news.sina.com.cn","sina.com.cn","sina.cn",
+  "news.sohu.com","m.sohu.com","uc.cn","uclord.cn","yidianzixun.com","yidianzixun.com.cn","qutoutiao.com","qutoutiao.net",
+  "thepaper.cn","www.thepaper.cn","ifeng.com","www.ifeng.com","news.ifeng.com","baijiahao.baidu.com","top.baidu.com","myzaker.com",
+  "i.snssdk.com","toutiao.snssdk.com","360.cn","www.360.cn","so.com","hao.360.cn","360doc.com","bbs.360.cn",
+  "news.360.cn","weibo.com","www.weibo.com","weibo.cn","m.weibo.cn","weibo.com.cn","qzone.qq.com","user.qzone.qq.com",
+  "qzapp.qzone.qq.com","jike.info","www.jike.info","tieba.baidu.com","wappass.baidu.com","douban.com","m.douban.com","group.douban.com",
+  "hupu.com","bbs.hupu.com","m.hupu.com","tianya.cn","bbs.tianya.cn","mop.com","qiushibaike.com","www.qiushibaike.com",
+  "mp.163.com","mp.sohu.com","om.qq.com","jiemian.com","www.jiemian.com","weixin.sogou.com","k.sogou.com","zhihu.com",
+  "www.zhihu.com","zhuanlan.zhihu.com","api.zhihu.com","1001games.com","addictinggames.com","agame.com","armorgames.com","friv.com",
+  "friv4school.com","gameflare.com","gamegecko.com","gamepix.com","gamedistribution.com","gamesgames.com","htmlgames.com","juegos.com",
+  "kizi.com","kongregate.com","lagged.com","miniclip.com","now.gg","plays.org","primarygames.com","y8.com",
+  "yiv.com","agar.io","diep.io","garticphone.com","jklm.fun","krunker.com","krunker.io","play2048.co",
+  "shellshock.io","skribbl.io","slither.io","surviv.io","tetr.io","zombsroyale.io","channels.weixin.qq.com","doupai.com",
+  "instagram.com","kwai.com","likee.video","rumble.com","snapchat.com","threads.net","1905.com","3839.com",
+  "acfun.cn","bilibili.tv","dlive.tv","doki.qq.com","game.weixin.qq.com","h.4399.com","kaishu.jd.com","letv.com",
+  "minigame.qq.com","miyoushe.com","paramountplus.com","peacocktv.com","001200.com","078.com","10fg.com","10flash.net",
+  "1238.com","137v.com","139xyx.com","173173.com","175175.com","1836.com","2125.com","2214.cn",
+  "2345.com","2366.com","2399g.com","32012.com","321xyx.com","3264.cn","333ba.com","333kp.com",
+  "334700.com","3527.com","360kuai.com","38q.cn","4299.com","4349.cn","4379.com","4399.cn",
+  "4399.net","4399xyx.net","439pk.com","4455.com.cn","456.net","4699.com","4899.com","4933.cn",
+  "499pk.com","4usky.com","5068.com","5151.com","5253.com","527play.com","5353.com","54171.cn",
+  "54361.com","55224.com","5523.com","55277.com","55840.com","55gg.com","5dplay.net","60aa.com",
+  "6224.cn","6324.cn","669e.com","66box.com","6949.com","7273.com","73xy.com","75xyx.com",
+  "789.com.cn","78m.com","7k77.net","7k7k-4399.com","7k7k.cc","7k7k.com.co","7k7k.in","7k7k.la",
+  "7k7k.org.cn","7k7k.tv","7k7kgame.cn","7k7kla.com","7k7ks.com","7k7kxiaoyouxi.com.cn","7k8k.com","7pk.com",
+  "7wa.cn","8075.com","8561.net","886.com","8ux.cn","917k7k.com","9191.com","91yaya.com",
+  "97958.com","9841.cn","9877.cc","9flasher.com","a5b6.com","ahfeixi.gov.cn","alimama.com","aqsw.gov.cn",
+  "baiduxyx.com","bushezhang.com","caihongtang.com","coolmathgames.com","crazygames.com","crazygames.nl","dayouxi.org","digua123.com",
+  "duba.com","duduyouxi.com","f7k7k.com","f8f8.com","f96.net","flash.cn","flash512.com","free8.net",
+  "freeworldgroup.com","fwol.cn","g165.com","game.com.cn","game115.com","game773.com","gameyes.com","ganzhe.com",
+  "gx22.com","hahayouxi.com","hanflash.com","hao-game.com","haojh88.cn","it.com.cn","jingcaiyouxi.cn","jogos.com",
+  "joqoo.com","kaiji123.com","kaixin.com.vc","kpfans.com","ku4399.com","lg555.com","liuld.cn","llkxyx.com",
+  "maidou5.com","mogu.cc","my3499.com","newyx.net","onlinedown.net","pcgames.com.cn","pipiflash.com","ppkp.net",
+  "qk100.com","silvergames.com","sjxyx.com","sujiade.cn","ttxyx.com","uc516.com","ugege.com","v6v6.net",
+  "wuwu8.com","xiaoyouxi.cn","xiaoyouxi.tv","xuegao.com","youxiboy.com","yx007.com","yx009.com","yx8.cn",
+  "yx99.com",
+  // added 2026-12-19 delta+4399 gaps
+  "df.qq.com","repo.df.qq.com","playdeltaforce.com","deltaforce.garena.com",
+  "a.4399.cn","m.4399.com","y.4399.com","huodong.4399.com","huodong2.4399.com","ptlogin.4399.com","app.4399.cn","mapi.4399api.net",
+  "ptlogin.3304399.net","fs.img4399.com","f01.img4399.com","f02.img4399.com","f04.img4399.com","f1.img4399.com","tj.img4399.com","adtrace.5054399.com",
+  "click.5054399.com","imga.5054399.com","imga1.5054399.com","trace4399.5054399.com","yxhhd2.5054399.com","3304399.net","4399api.net","5054399.com",
+  "img4399.com","f03.img4399.com",
+  // added 2026-12-19 round8 gaps (+102; cumulative added 132)
+  "playvalorant.com","login.playvalorant.com","account.riotgames.com","gw2.kongzhong.com","guildwars2.com","roadrich.gyyx.cn","gyyx.cn","account.gyyx.cn",
+  "mxdc.web.sdo.com","newmaple.com.cn","mpopkart.com.cn","popkart.tiancity.com","au.9you.com","jw2.9you.com","jwt.swjoy.com","fs.17173.com",
+  "fs1.mangot5.com","fs2.tiancity.com","passport.t2cn.com","yjwujian.cn","m.yjwujian.cn","cg.163.com","dp1.game.163.com","cloud.ds.163.com",
+  "cloudgame.ds.163.com","eudemons.com","ivl.163.com","identityvgame.com","fever.163.com","yys.163.com","hypergryph.com","ak-link.hypergryph.com",
+  "customer-service.hypergryph.com","wiki.biligame.com","papegames.com","infoldgames.com","lovedeepspace.com","deepspace-cloud.papegames.com","love.qq.com","sgzzlb.lingxigames.com",
+  "sgz.ejoy.com","sgz.aligames.com","stzb.163.com","stbj.163.com","rok-cn.lilith.com","lilith.com","pay.lilith.com","cr.qq.com",
+  "3733.com","game.3733.com","activity.3733.com","91wan.com","fs.91wan.com","kf.91wan.com","37wan.com","newportal.37wan.com",
+  "joint.37wan.com","37.com.cn","51wan.com","9377.com","wan.9377.com","h5.9377.com","ydn.9377.com","lv.9377.com",
+  "hg.9377.com","webgameoss.9377.com","wap-box.9377.com","c16.9377.com","937k.com","5wwan.com","816wan.com","youxi.2345.com",
+  "h5.2345.com","yikm.net","apxgame.com","17yoo.cn","zh.y8.com","3dmgame.com","m.3dmgame.com","mod.3dmgame.com",
+  "shouyou.3dmgame.com","bbs.3dmgame.com","3dmgame-pc.com.cn","gamersky.com","down.gamersky.com","bbs.gamersky.com","ali213.net","3g.ali213.net",
+  "18183.com","9game.cn","25pp.com","youxi.zol.com.cn","5eplay.com","csgo.5eplay.com","arena.5eplay.com","event.5eplay.com",
+  "5ebox-download.5eplay.com","overlay.5eplay.com","pvp.wanmei.com","pwesports.cn","games.wanmei.com","data.wanmei.com",
+  // added 2026-12-19 round9 poki gaps (+28; cumulative added 160)
+  "a.poki-cdn.com","img.poki-cdn.com","v.poki-cdn.com","ads.poki-cdn.com","easter-eggs.poki-cdn.com","api.poki.com","t.poki.io","static.poki.com",
+  "kids.poki.com","about.poki.com","developers.poki.com","sdk.poki.com","games.poki.com","blog.poki.com","poki.nl","poki.cn",
+  "poki-games.com","poki.ac","poki.is","poki.to","poki.uk.com","poki.us.com","kipoplay.com","plix.gg",
+  "media.plix.gg","html5.gamedistribution.com","h5.17173.com","return8090.com",
+  // added 2026-12-19 round10 wechat channels gaps (+3; cumulative added 163)
+  "finder.video.qq.com","live.weixin.qq.com","szminorshort.weixin.qq.com"
+];
+var DOMAIN_SET = "," + DOMAINS.join(",").toLowerCase() + ",";
+
+var HOSTS = fso.BuildPath(fso.GetSpecialFolder(1), "drivers\\etc\\hosts");
+var TEMPD = fso.GetSpecialFolder(2).Path;
+var PS    = fso.BuildPath(fso.GetSpecialFolder(1), "WindowsPowerShell\\v1.0\\powershell.exe");
+
+var pwFail = 0, pwLockUntil = 0, busy = false, hardenBlocked = false;
+
+/* ============================================================
+   日志
+   ============================================================ */
+function log(msg, cls) {
+  var box = document.getElementById("log");
+  var t = new Date();
+  var hh = ("0" + t.getHours()).slice(-2), mm = ("0" + t.getMinutes()).slice(-2), ss = ("0" + t.getSeconds()).slice(-2);
+  var span = document.createElement("span");
+  if (cls) span.className = cls;
+  span.innerHTML = "[" + hh + ":" + mm + ":" + ss + "] " + esc(msg) + "<br>";
+  box.appendChild(span);
+  box.scrollTop = box.scrollHeight;
+}
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function trim(s) { return String(s).replace(/^\s+|\s+$/g, ""); }
+
+/* ============================================================
+   文件读写
+   ============================================================ */
+function readText(path) {                       // 按本机 ANSI 读，保留原有中文注释
+  var f = fso.OpenTextFile(path, 1, false, -2);
+  var s = f.ReadAll();
+  f.Close();
+  return s;
+}
+function writeText(path, s, unicode) {
+  var f = fso.CreateTextFile(path, true, !!unicode);
+  f.Write(s);
+  f.Close();
+}
+function readTextRaw(path) {                    // 去换行的小文件读（用于 PS 结果）
+  var f = fso.OpenTextFile(path, 1, false, -2);
+  var s = f.ReadAll();
+  f.Close();
+  return s.replace(/[\r\n]/g, "");
+}
+
+/* ============================================================
+   hosts 处理：两族标记都识别，重复启用不叠加
+   ============================================================ */
+function isHead(l) {                            // 只认两族常量，第三方同形块一律不动
+  var t = trim(l);
+  return t === MARK_HEAD || t === OLD_HEAD;
+}
+function isTail(l) {
+  var t = trim(l);
+  return t === MARK_TAIL || t === OLD_TAIL;
+}
+function isStray(l) {                          // 标记块之外、属于本清单的残留双栈行
+  var t = l.replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+  if (!t || t.charAt(0) === "#") return false;
+  var a = t.split(" ");
+  if (a.length < 2) return false;
+  if (a[0] !== "0.0.0.0" && a[0] !== "::" && a[0] !== "::1") return false;
+  return DOMAIN_SET.indexOf("," + a[1].toLowerCase() + ",") >= 0;
+}
+
+function buildCleanHosts() {
+  var src = readText(HOSTS);
+  var lines = src.replace(/\r\n/g, "\n").split("\n");
+  var i, k, open = -1, removedSeg = 0, removedStray = 0, broken = 0;
+  /* 第一遍：只有 head 后面真的等到 tail 才当成块；悬空 head 一律保留，避免吞掉文件尾部 */
+  var inBlock = [];
+  for (i = 0; i < lines.length; i++) inBlock.push(false);
+  for (i = 0; i < lines.length; i++) {
+    if (isHead(lines[i])) {
+      if (open >= 0) { broken++; }
+      open = i;
+    } else if (isTail(lines[i])) {
+      if (open >= 0) {
+        for (k = open; k <= i; k++) inBlock[k] = true;
+        removedSeg++; open = -1;
+      }
+    }
+  }
+  if (open >= 0) broken++;
+
+  /* 第二遍：剔除块内行与清单残留行，其余原样 */
+  var out = [];
+  for (i = 0; i < lines.length; i++) {
+    if (inBlock[i]) continue;
+    if (isStray(lines[i])) { removedStray++; continue; }
+    out.push(lines[i]);
+  }
+  while (out.length && out[out.length - 1].replace(/\s/g, "") === "") out.pop();
+  return { text: out.join(NL) + NL, seg: removedSeg, stray: removedStray, broken: broken };
+}
+
+function buildBlock() {
+  var text = MARK_HEAD + NL;
+  text += "# block 1044 domains (724 base + 157 apex + 163 added 2026-12-19; B/D/G 16 allowed excluded)" + NL;
+  text += "# generated by kidsblock hta; delete this marked block to uninstall" + NL;
+  for (var i = 0; i < DOMAINS.length; i++) {
+    text += "0.0.0.0 " + DOMAINS[i] + NL;       // IPv4
+    text += ":: " + DOMAINS[i] + NL;            // IPv6（与旧工具一致，不用 ::1）
+  }
+  text += MARK_TAIL + NL;
+  return text;
+}
+
+function writeHosts(text) {
+  var bak = HOSTS + ".bak";
+  if (!fso.FileExists(bak)) {                   // 无备份不写：备份失败即中止
+    try { fso.CopyFile(HOSTS, bak, false); }
+    catch (e) {
+      log("备份 hosts 失败：" + e.message + "，已中止写入（不改动原文件）", "err");
+      throw e;
+    }
+    log("已备份原 hosts → hosts.bak", "dim");
+  }
+  try { runHidden('attrib -R "' + HOSTS + '"'); } catch (e) {}   // 备份成功后才去只读位
+  var tmp = fso.BuildPath(TEMPD, "hosts_new.txt");
+  writeText(tmp, text, false);
+  fso.CopyFile(tmp, HOSTS, true);
+  fso.DeleteFile(tmp, true);
+}
+
+/* ============================================================
+   状态
+   ============================================================ */
+function refreshState() {
+  var el = document.getElementById("state");
+  try {
+    var s = readText(HOSTS);
+    var marked = (s.indexOf(MARK_HEAD) >= 0 && s.indexOf(MARK_TAIL) >= 0) ||
+                 (s.indexOf(OLD_HEAD) >= 0 && s.indexOf(OLD_TAIL) >= 0);
+    var blocked = marked && s.indexOf("0.0.0.0 www.poki.com") >= 0;
+    el.className = "badge " + (blocked ? "on" : "off");
+    el.innerHTML = blocked ? "已屏蔽" : "未屏蔽";
+  } catch (e) {
+    el.className = "badge";
+    el.innerHTML = "读取失败";
+  }
+}
+
+/* ============================================================
+   密码：首次运行设置，之后解除需校验（SHA-256("DSH::"+明文)）
+   ============================================================ */
+function pwExists() { try { return fso.FileExists(PW_PATH); } catch (e) { return false; } }
+function storedHash() {
+  try {
+    if (!fso.FileExists(PW_PATH)) return "";
+    return trim(readText(PW_PATH)).replace(/\s+/g, "").toLowerCase();
+  } catch (e) { return ""; }
+}
+
+function hardenPwFile() {                       // 防小朋友：隐藏 + 收紧 ACL，任一步失败即 log(err) 并 throw 中止
+  try {
+    var f = fso.GetFile(PW_PATH);
+    f.Attributes = f.Attributes | 2;            // 2 = 隐藏属性
+  } catch (e) {
+    log("隐藏密码文件失败：" + e.message + "，已中止", "err");
+    throw e;
+  }
+  var ica = 'icacls "' + PW_PATH + '" /inheritance:r /grant:r *S-1-5-32-544:(F) *S-1-5-18:(F)';
+  var rc = -1;
+  try { rc = sh.Run(ica, 0, true); } catch (e2) { rc = -1; }
+  if (rc !== 0) {
+    log("icacls 加固失败（退出码 " + rc + "），已中止，密码文件未完成加固", "err");
+    throw new Error("icacls exit " + rc);
+  }
+}
+
+function doSetup() {
+  var a = document.getElementById("pwNew").value;
+  var b = document.getElementById("pwNew2").value;
+  var msg = document.getElementById("setupmsg");
+  if (!a) { msg.innerHTML = "请输入密码"; return; }
+  if (a !== b) {
+    msg.innerHTML = "两次输入不一致，请重新输入";
+    document.getElementById("pwNew2").value = "";
+    return;
+  }
+  var h = sha256(PWD_SALT + a);
+  try { writeText(PW_PATH, h, false); } catch (e) {
+    msg.innerHTML = "密码文件写入失败：" + esc(e.message); return;
+  }
+  if (storedHash() !== h) {
+    msg.innerHTML = "密码文件校验失败，请重试";
+    return;
+  }
+  try {
+    hardenPwFile();                             // 隐藏 + icacls；失败回落到首运行
+  } catch (e) {
+    log("权限加固失败：" + e.message, "err");
+    document.getElementById("pwNew").value = "";   // 明文不留
+    document.getElementById("pwNew2").value = "";
+    try {
+      var hadPw = fso.FileExists(PW_PATH);
+      if (hadPw) fso.DeleteFile(PW_PATH, true);
+      log(hadPw ? "已删除密码文件，回到首次运行设置" : "密码文件本不存在，回到首次运行设置", "err");
+    } catch (e2) {
+      log("删除密码文件失败：" + e2.message, "err");
+    }
+    document.getElementById("setupCard").style.display = "";
+    msg.innerHTML = "权限加固失败，请重新设置";
+    return;
+  }
+  msg.innerHTML = "";
+  document.getElementById("pwNew").value = "";
+  document.getElementById("pwNew2").value = "";
+  document.getElementById("setupCard").style.display = "none";
+  hardenBlocked = false;                         // 加固成功：解除入口恢复可用
+  setActionsDisabled(false);
+  setDnsDisabled(false);                         // 首设/harden 重设成功：DNS 三按钮同批恢复，避免当次会话永久灰
+  log("已设置解除密码（哈希写入 " + PW_PATH + "）", "ok");
+  refreshState();
+}
+
+/* ============================================================
+   SHA-256（标准实现，输入按 UTF-8 编码）
+   ============================================================ */
+function sha256(str) {
+  var K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+
+  function rrot(x, n) { return (x >>> n) | (x << (32 - n)); }
+
+  var bytes = [], i, c, c2, cp;
+  for (i = 0; i < str.length; i++) {
+    c = str.charCodeAt(i);
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {   // 代理对 → 4 字节 UTF-8
+      c2 = str.charCodeAt(i + 1);
+      if (c2 >= 0xDC00 && c2 <= 0xDFFF) {
+        cp = ((c - 0xD800) << 10) + (c2 - 0xDC00) + 0x10000;
+        bytes.push(0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+        i++;
+        continue;
+      }
+    }
+    if (c < 0x80) { bytes.push(c); }
+    else if (c < 0x800) { bytes.push(0xC0 | (c >> 6), 0x80 | (c & 63)); }
+    else { bytes.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); }
+  }
+  var bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) { bytes.push(0); }
+  bytes.push(0, 0, 0, 0);
+  bytes.push((bitLen >>> 24) & 255, (bitLen >>> 16) & 255, (bitLen >>> 8) & 255, bitLen & 255);
+
+  var w = new Array(64), a, b, cc, d, e, f, g, h, t1, t2, s0, s1, off, t;
+  for (off = 0; off < bytes.length; off += 64) {
+    for (t = 0; t < 16; t++) {
+      w[t] = (bytes[off + t * 4] << 24) | (bytes[off + t * 4 + 1] << 16) |
+             (bytes[off + t * 4 + 2] << 8) | bytes[off + t * 4 + 3];
+    }
+    for (t = 16; t < 64; t++) {
+      s0 = rrot(w[t - 15], 7) ^ rrot(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+      s1 = rrot(w[t - 2], 17) ^ rrot(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+    }
+    a = H[0]; b = H[1]; cc = H[2]; d = H[3]; e = H[4]; f = H[5]; g = H[6]; h = H[7];
+    for (t = 0; t < 64; t++) {
+      s1 = rrot(e, 6) ^ rrot(e, 11) ^ rrot(e, 25);
+      var ch = (e & f) ^ ((~e) & g);
+      t1 = (h + s1 + ch + K[t] + w[t]) | 0;
+      s0 = rrot(a, 2) ^ rrot(a, 13) ^ rrot(a, 22);
+      var maj = (a & b) ^ (a & cc) ^ (b & cc);
+      t2 = (s0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0;
+      d = cc; cc = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + cc) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  var out = "", v;
+  for (i = 0; i < 8; i++) {
+    v = (H[i] >>> 0).toString(16);
+    while (v.length < 8) { v = "0" + v; }
+    out += v;
+  }
+  return out;
+}
+
+/* ============================================================
+   外部命令
+   ============================================================ */
+function runHidden(cmd) {
+  try { return sh.Run(cmd, 0, true); } catch (e) { return -1; }
+}
+function psCmd(snippet) {
+  return '"' + PS + '" -NoProfile -ExecutionPolicy Bypass -Command "' + snippet + '"';
+}
+function execOut(cmd, timeoutMs) {              // 轮询 Status，8 秒到点杀进程；只在确认退出后读，绝不无限阻塞
+  var limit = (typeof timeoutMs === "number" && timeoutMs > 0) ? timeoutMs : 8000;
+  var e;
+  try { e = sh.Exec(cmd); } catch (x) { return ""; }
+  var start = (new Date()).getTime(), st = 0;
+  try {
+    while (true) {
+      try { st = e.Status; } catch (x2) { return ""; }   // 0=运行中 1=已结束
+      if (st === 1) break;
+      if ((new Date()).getTime() - start >= limit) {
+        try { e.Terminate(); } catch (x3) {}
+        var t0 = (new Date()).getTime();
+        while ((new Date()).getTime() - t0 < 1000) {    // 等进程真正退出，避免读管道阻塞
+          try { if (e.Status === 1) { st = 1; break; } } catch (x4) {}
+          waitMs(50);
+        }
+        break;
+      }
+      waitMs(100);
+    }
+    if (st !== 1) return "";                    // 未确认退出则不读，宁可无输出也不卡主线程
+    return e.StdOut.ReadAll();
+  } catch (x5) { return ""; }
+}
+function flushDns() { runHidden("ipconfig /flushdns"); }
+
+/* ============================================================
+   DNS 保护：健康检测 / 切换公共 DNS / 恢复自动 DNS
+   ============================================================ */
+var DNS_BAK = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-dnsbak.json");
+var DNS_V4 = ["223.5.5.5", "223.6.6.6"];
+var DNS_V6 = ["2400:3200::1"];
+var PROBE_DOMAINS = ["www.qq.com", "www.taobao.com", "www.jd.com", "www.baidu.com", "www.microsoft.com", "www.apple.com"];
+
+function setDnsDisabled(v) {
+  document.getElementById("btnDnsCheck").disabled = v;
+  document.getElementById("btnDnsSet").disabled = v;
+  document.getElementById("btnDnsRestore").disabled = v;
+}
+
+/* 检测域白名单正则 + 不在屏蔽清单内（双保险，清单内一律跳过） */
+function isProbeHost(h) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9.\-]*$/.test(h)) return false;
+  if (DOMAIN_SET.indexOf("," + h.toLowerCase() + ",") >= 0) return false;
+  return true;
+}
+
+function isPrivateIp(v) {
+  if (/^10\./.test(v) || /^192\.168\./.test(v) || /^169\.254\./.test(v) || /^127\./.test(v)) return true;
+  var m = /^172\.(\d{1,3})\./.exec(v);
+  if (m) { var n = parseInt(m[1], 10); if (n >= 16 && n <= 31) return true; }
+  return false;
+}
+
+function hasBadIp(csv) {
+  if (!csv) return false;
+  var a = csv.split(","), i, v;
+  for (i = 0; i < a.length; i++) {
+    v = a[i].replace(/^\s+|\s+$/g, "");
+    if (!v) continue;
+    if (v === "0.0.0.0" || v === "::" || v === "::1" || isPrivateIp(v)) return true;
+  }
+  return false;
+}
+
+function csvCount(csv) { return csv ? csv.split(",").length : 0; }
+function csvHas(csv, v) { return ("," + csv + ",").indexOf("," + v + ",") >= 0; }
+function csvEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (csvCount(a) !== csvCount(b)) return false;
+  var x = a.split(","), i;
+  for (i = 0; i < x.length; i++) { if (!csvHas(b, x[i])) return false; }
+  return true;
+}
+
+function dnsQuery(host, server) {
+  var arg = server ? (" -Server '" + server + "'") : "";
+  var ps = "(Resolve-DnsName '" + host + "' -Type A -QuickTimeout -ErrorAction SilentlyContinue" + arg +
+           " | Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress }) -join ','";
+  var out = execOut(psCmd(ps), 8000);
+  return out.replace(/[\r\n]/g, "").replace(/^\s+|\s+$/g, "");
+}
+
+function dnsCheck() {
+  if (busy) return;
+  busy = true; setDisabled(true); setDnsDisabled(true);
+  log("DNS 健康检测开始：系统解析 vs 223.5.5.5（8s 超时/域）", "dim");
+  var done = 0, bad = 0, infoN = 0, i;
+  try {
+    for (i = 0; i < PROBE_DOMAINS.length; i++) {
+      var h = PROBE_DOMAINS[i];
+      if (!isProbeHost(h)) { log("跳过（屏蔽清单内或非法）：" + h, "dim"); continue; }
+      var sys = dnsQuery(h, "");
+      var pub = dnsQuery(h, "223.5.5.5");
+      done++;
+      var verdict = "正常", why = "", note = "";
+      if (!sys && !pub) { verdict = "疑似污染/劫持"; why = "两次解析均失败"; }
+      else if (!sys) { verdict = "疑似污染/劫持"; why = "系统解析失败"; }
+      else if (hasBadIp(sys)) { verdict = "疑似污染/劫持"; why = "系统返回 0.0.0.0 或私网地址"; }
+      else if (hasBadIp(pub)) { verdict = "疑似污染/劫持"; why = "公共 DNS 返回 0.0.0.0 或私网地址"; }
+      else if (!pub) { note = "公共 DNS 未返回（超时/不可达），不计污染"; }
+      else if (!csvEqual(sys, pub)) { note = "节点不同（正常）"; }
+      if (verdict === "疑似污染/劫持") bad++;
+      if (note) infoN++;
+      log("检测 " + h + "：系统 [" + (sys || "无") + "] | 223.5.5.5 [" + (pub || "无") +
+          "] -> " + verdict + (why ? "（" + why + "）" : (note ? "（" + note + "）" : "")),
+          verdict === "疑似污染/劫持" ? "err" : (note ? "dim" : "ok"));
+    }
+    log("检测完成：" + done + " 个域，" + bad + " 个疑似污染/劫持" +
+        (infoN ? "，" + infoN + " 个信息提示（不计污染）" : ""), bad ? "err" : "ok");
+  } catch (e) {
+    log("DNS 检测失败：" + e.message, "err");
+  }
+  busy = false; setDisabled(false); setDnsDisabled(false);
+}
+
+/* PS 脚本落盘 -> sh.Run 执行，外层带 WaitForExit 超时（到点 Kill 并写 TIMEOUT） */
+function runPsScript(name, body, timeoutMs) {
+  var psPath = fso.BuildPath(TEMPD, name + ".ps1");
+  var resPath = fso.BuildPath(TEMPD, name + ".txt");
+  try { if (fso.FileExists(resPath)) fso.DeleteFile(resPath, true); } catch (e0) {}
+  writeText(psPath, body, false);
+  var cmd = '"' + PS + '" -NoProfile -ExecutionPolicy Bypass -Command "' +
+    "$p=Start-Process -FilePath '" + PS + "' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','" + psPath +
+    "' -PassThru -WindowStyle Hidden; if(-not $p.WaitForExit(" + timeoutMs + ")){$p.Kill();'TIMEOUT'|Set-Content -LiteralPath '" +
+    resPath + "' -Encoding ASCII}\"";
+  runHidden(cmd);
+  var out = fso.FileExists(resPath) ? readTextRaw(resPath) : "";
+  try { if (fso.FileExists(psPath)) fso.DeleteFile(psPath, true); } catch (e1) {}
+  try { if (fso.FileExists(resPath)) fso.DeleteFile(resPath, true); } catch (e2) {}
+  return out.replace(/^\s+|\s+$/g, "");
+}
+
+/* NOTE(known boundary): PS exception messages are written with -Encoding ASCII, so non-ASCII
+   glyphs are lost; JS only inspects the "OK " prefix and the ASCII counters, not the message. */
+function dnsSet() {
+  if (busy) return;
+  busy = true; setDisabled(true); setDnsDisabled(true);
+  log("正在切换公共 DNS（v4 223.5.5.5,223.6.6.6 / v6 2400:3200::1）…", "dim");
+  try {
+    var body = "";
+    body += "$ErrorActionPreference='Stop'" + NL;
+    body += "$res = Join-Path $PSScriptRoot 'kids_dns_set.txt'" + NL;
+    body += "try {" + NL;
+    body += "  $bak = @()" + NL;
+    body += "  foreach ($a in (Get-DnsClientServerAddress)) {" + NL;
+    body += "    if ($a.AddressFamily -eq 1 -or $a.AddressFamily -eq 2) {" + NL;
+    body += "      $bak += [pscustomobject]@{ Alias=$a.InterfaceAlias; Family=$a.AddressFamily; Servers=@($a.ServerAddresses) }" + NL;
+    body += "    }" + NL;
+    body += "  }" + NL;
+    body += "  if ($bak.Count -eq 0) { throw 'no dns adapter found' }" + NL;
+    body += "  Set-Content -LiteralPath '" + DNS_BAK + "' -Value (ConvertTo-Json -InputObject $bak -Compress -Depth 4) -Encoding UTF8" + NL;
+    body += "  $v4 = @('" + DNS_V4.join("','") + "')" + NL;
+    body += "  $v6 = @('" + DNS_V6.join("','") + "')" + NL;
+    body += "  $n = 0; $fail = 0" + NL;
+    body += "  foreach ($it in $bak) {" + NL;
+    body += "    $srv = if ($it.Family -eq 1) { $v4 } else { $v6 }" + NL;
+    body += "    try { Set-DnsClientServerAddress -InterfaceAlias $it.Alias -ServerAddresses $srv -ErrorAction Stop; $n++ } catch { $fail++ }" + NL;
+    body += "  }" + NL;
+    body += "  if ($n -eq 0) { throw 'all adapters failed' }" + NL;
+    body += "  'OK ' + $n + ' FAIL ' + $fail | Set-Content -LiteralPath $res -Encoding ASCII" + NL;
+    body += "} catch {" + NL;
+    body += "  try { $b = @(Get-Content -LiteralPath '" + DNS_BAK + "' -Raw | ConvertFrom-Json); foreach ($it in $b) { $s = @($it.Servers); if ($s.Count -eq 0) { Set-DnsClientServerAddress -InterfaceAlias $it.Alias -ResetServerAddresses -ErrorAction SilentlyContinue } else { Set-DnsClientServerAddress -InterfaceAlias $it.Alias -ServerAddresses $s -ErrorAction SilentlyContinue } } } catch { }" + NL;
+    body += "  'ERR ' + $_.Exception.Message | Set-Content -LiteralPath $res -Encoding ASCII" + NL;
+    body += "}" + NL;
+    var r = runPsScript("kids_dns_set", body, 20000);
+    if (/^OK /.test(r)) { flushDns(); log("已切换公共 DNS（" + r + "）；备份：" + DNS_BAK, "ok"); }
+    else if (r === "TIMEOUT") { log("切换公共 DNS 超时：DNS 可能只改了一半，请点「恢复自动 DNS」", "err"); }
+    else { log("切换公共 DNS 失败：" + (r || "无结果（未写结果文件）"), "err"); }
+  } catch (e) {
+    log("切换公共 DNS 失败：" + e.message, "err");
+  }
+  busy = false; setDisabled(false); setDnsDisabled(false);
+}
+
+function dnsRestore() {
+  if (busy) return;
+  busy = true; setDisabled(true); setDnsDisabled(true);
+  try {
+    if (!fso.FileExists(DNS_BAK)) {
+      log("恢复自动 DNS 失败：备份文件不存在（" + DNS_BAK + "），不猜默认值", "err");
+      busy = false; setDisabled(false); setDnsDisabled(false);
+      return;
+    }
+    log("正在按备份恢复自动 DNS…", "dim");
+    var body = "";
+    body += "$ErrorActionPreference='Stop'" + NL;
+    body += "$res = Join-Path $PSScriptRoot 'kids_dns_restore.txt'" + NL;
+    body += "$bakPath = '" + DNS_BAK + "'" + NL;
+    body += "try {" + NL;
+    body += "  if (-not (Test-Path -LiteralPath $bakPath)) { 'ERR no-backup' | Set-Content -LiteralPath $res -Encoding ASCII } else {" + NL;
+    body += "    $bak = @(Get-Content -LiteralPath $bakPath -Raw | ConvertFrom-Json)" + NL;
+    body += "    if ($bak.Count -eq 0) { throw 'backup empty' }" + NL;
+    body += "    $n = 0; $fail = 0; $failed = @()" + NL;
+    body += "    foreach ($it in $bak) {" + NL;
+    body += "      $s = @($it.Servers)" + NL;
+    body += "      try {" + NL;
+    body += "        if ($s.Count -eq 0) { Set-DnsClientServerAddress -InterfaceAlias $it.Alias -ResetServerAddresses -ErrorAction Stop } else { Set-DnsClientServerAddress -InterfaceAlias $it.Alias -ServerAddresses $s -ErrorAction Stop }" + NL;
+    body += "        $n++" + NL;
+    body += "      } catch { $fail++; $failed += $it.Alias }" + NL;
+    body += "    }" + NL;
+    body += "    'OK ' + $n + ' FAIL ' + $fail + ' FAILED ' + ($failed -join ',') | Set-Content -LiteralPath $res -Encoding ASCII" + NL;
+    body += "  }" + NL;
+    body += "} catch { 'ERR ' + $_.Exception.Message | Set-Content -LiteralPath $res -Encoding ASCII }" + NL;
+    var r = runPsScript("kids_dns_restore", body, 20000);
+    if (/^OK /.test(r)) {
+      flushDns();
+      var mr = /^OK (\d+) FAIL (\d+) FAILED ?(.*)$/.exec(r);
+      var okN = mr ? mr[1] : "?", failN = mr ? parseInt(mr[2], 10) : 0, failedList = mr ? mr[3] : "";
+      if (failN > 0) log("已恢复自动 DNS：已还原 " + okN + " 个接口，失败 " + failN + " 个（" + failedList + "），请检查后重试；备份保留：" + DNS_BAK, "err");
+      else log("已恢复自动 DNS：已还原 " + okN + " 个接口；备份保留：" + DNS_BAK, "ok");
+    }
+    else if (r === "TIMEOUT") { log("恢复自动 DNS 超时：恢复可能未完成，请再点一次", "err"); }
+    else { log("恢复自动 DNS 失败：" + (r || "无结果（未写结果文件）"), "err"); }
+  } catch (e) {
+    log("恢复自动 DNS 失败：" + e.message, "err");
+  }
+  busy = false; setDisabled(false); setDnsDisabled(false);
+}
+
+/* ============================================================
+   解析真实 IP（给防火墙用；必须趁 hosts 还干净时调用）
+   ============================================================ */
+function isIPv6(t) {                            // 严格 IPv6：hex/冒号/合法 IPv4 尾，至少 2 个冒号
+  if (typeof t !== "string" || t === "") return false;
+  if (!/^[0-9A-Fa-f:.]+$/.test(t)) return false;   // 分号、空格、g-z 等一律拒
+  var colons = 0, i;
+  for (i = 0; i < t.length; i++) { if (t.charAt(i) === ":") colons++; }
+  if (colons < 2) return false;                 // 至少 2 个冒号
+  var dc = t.indexOf("::");
+  if (dc >= 0 && dc !== t.lastIndexOf("::")) return false;   // :: 至多一次
+  function grp(s, v4ok) {                       // 返回组数，-1 表示组非法；v4ok=是否允许 IPv4 尾
+    if (s === "") return 0;
+    var arr = s.split(":"), n = 0, j, g;
+    for (j = 0; j < arr.length; j++) {
+      g = arr[j];
+      if (g === "") return -1;                  // 中间不允许空组
+      if (g.indexOf(".") >= 0) {
+        if (!v4ok) return -1;                   // 左段/无 :: 整段一律按 hex 组，含点即拒
+        if (j !== arr.length - 1) return -1;    // IPv4 尾只许最后一组
+        if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(g)) return -1;
+        var oct = g.split("."), q;
+        for (q = 0; q < oct.length; q++) { if (parseInt(oct[q], 10) > 255) return -1; }
+        n += 2; continue;
+      }
+      if (!/^[0-9A-Fa-f]{1,4}$/.test(g)) return -1;
+      n++;
+    }
+    return n;
+  }
+  var n;
+  if (dc >= 0) {
+    n = grp(t.substring(0, dc), false);        // 左段：只许 hex 组（1.2.3.4::1 在此被拒）
+    if (n < 0) return false;
+    var r = grp(t.substring(dc + 2), true);     // 右段：末组可为 IPv4
+    if (r < 0) return false;
+    n += r;
+    if (n > 7) return false;                    // :: 至少代表一组
+  } else {
+    n = grp(t, true);                          // 无 ::：整串 8 组，末组可为 IPv4
+    if (n < 0 || n !== 8) return false;
+  }
+  return true;
+}
+
+function resolveIps() {
+  var ps = "[string]::Join('|', @('douyin.com','www.douyin.com','m.douyin.com','v.douyin.com' | " +
+           "ForEach-Object { Resolve-DnsName $_ -QuickTimeout -ErrorAction SilentlyContinue } | " +
+           "Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress } | Select-Object -Unique))";
+  var raw = execOut(psCmd(ps), 8000).replace(/[\r\n]/g, "");
+  var v4 = [], v6 = [];
+  if (raw) {
+    var parts = raw.split("|");
+    for (var i = 0; i < parts.length; i++) {
+      var t = parts[i].replace(/^\s+|\s+$/g, "");
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t) && t !== "0.0.0.0") { if (v4.length < 24) v4.push(t); }
+      else if (isIPv6(t) && t !== "::1" && t !== "::") { if (v6.length < 20) v6.push(t); }
+    }
+  }
+  return { v4: v4, v6: v6 };
+}
+
+/* ============================================================
+   抖音客户端路径探测
+   ============================================================ */
+function findApp() {
+  var la = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%");
+  var pf = sh.ExpandEnvironmentStrings("%ProgramFiles%");
+  var pf86 = sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%");
+  var cand = [
+    la + "\\Programs\\Douyin\\Douyin.exe", la + "\\Douyin\\Douyin.exe",
+    la + "\\Programs\\抖音\\抖音.exe", la + "\\抖音\\抖音.exe",
+    pf + "\\Douyin\\Douyin.exe", pf86 + "\\Douyin\\Douyin.exe"
+  ];
+  for (var i = 0; i < cand.length; i++) { try { if (fso.FileExists(cand[i])) return cand[i]; } catch (e) {} }
+  try {
+    var loc = new ActiveXObject("WbemScripting.SWbemLocator");
+    var svc = loc.ConnectServer(".", "root\\cimv2");
+    var col = svc.ExecQuery("SELECT ExecutablePath FROM Win32_Process WHERE Name LIKE '%douyin%' OR Name LIKE '%aweme%'");
+    var en = new Enumerator(col);
+    for (; !en.atEnd(); en.moveNext()) {
+      var p = en.item().ExecutablePath;
+      if (p) return p;
+    }
+  } catch (e) {}
+  return "";
+}
+
+/* ============================================================
+   防火墙（规则名前缀统一 KIDS-BLOCK-）
+   ============================================================ */
+function applyFirewall(v4, v6, appPath) {
+  var psPath = fso.BuildPath(TEMPD, "kids_fw.ps1");
+  var resPath = fso.BuildPath(TEMPD, "kids_fw.txt");
+  var app = (appPath || "").replace(/'/g, "''");
+  var q4 = [], q6 = [];
+  for (var i = 0; i < v4.length; i++) q4.push("'" + v4[i] + "'");
+  for (var j = 0; j < v6.length; j++) q6.push("'" + v6[j] + "'");
+
+  var s = "";
+  s += "$ErrorActionPreference='Stop'" + NL;
+  s += "$n=0" + NL;
+  s += "$app='" + app + "'" + NL;
+  s += "try {" + NL;
+  s += "  Get-NetFirewallRule -DisplayName 'KIDS-BLOCK-DOUYIN-APP' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue" + NL;
+  s += "  if ($app -ne '') { New-NetFirewallRule -DisplayName 'KIDS-BLOCK-DOUYIN-APP' -Direction Outbound -Action Block -Profile Any -Program $app | Out-Null; $n = $n + 1 }" + NL;
+  s += "  $ips4=@(" + q4.join(",") + ")" + NL;
+  s += "  $ips6=@(" + q6.join(",") + ")" + NL;
+  s += "  if ($ips4.Count -gt 0 -or $ips6.Count -gt 0) {" + NL;
+  s += "    Get-NetFirewallRule -DisplayName 'KIDS-BLOCK-DOUYIN-IPV*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue" + NL;
+  s += "    if ($ips4.Count -gt 0) { New-NetFirewallRule -DisplayName 'KIDS-BLOCK-DOUYIN-IPV4' -Direction Outbound -Action Block -Profile Any -RemoteAddress $ips4 | Out-Null; $n = $n + $ips4.Count }" + NL;
+  s += "    if ($ips6.Count -gt 0) { New-NetFirewallRule -DisplayName 'KIDS-BLOCK-DOUYIN-IPV6' -Direction Outbound -Action Block -Profile Any -RemoteAddress $ips6 | Out-Null; $n = $n + $ips6.Count }" + NL;
+  s += "  }" + NL;
+  s += "  'OK ' + $n | Set-Content -LiteralPath '" + resPath + "' -Encoding ASCII" + NL;
+  s += "} catch { 'ERR ' + $_.Exception.GetType().Name | Set-Content -LiteralPath '" + resPath + "' -Encoding ASCII }" + NL;
+
+  try {
+    if (fso.FileExists(resPath)) fso.DeleteFile(resPath, true);
+    writeText(psPath, s, true);
+    runHidden('"' + PS + '" -NoProfile -ExecutionPolicy Bypass -File "' + psPath + '"');
+    var r = fso.FileExists(resPath) ? readTextRaw(resPath) : "";
+    fso.DeleteFile(psPath, true);
+    if (r) fso.DeleteFile(resPath, true);
+    if (r.substr(0, 2) === "OK") return { ok: true, n: r.substr(3) };
+    if (r.substr(0, 3) === "ERR") {
+      var why = r.substr(4);
+      if (why.indexOf("Cim") >= 0 || why.indexOf("Unauthorized") >= 0) return { ok: false, msg: "需要管理员权限（UAC 未放行）" };
+      return { ok: false, msg: why };
+    }
+    return { ok: false, msg: "未返回结果" };
+  } catch (e) {
+    return { ok: false, msg: "脚本执行失败：" + e.message };
+  }
+}
+
+function removeFirewall() {
+  var psPath = fso.BuildPath(TEMPD, "kids_fw_un.ps1");
+  var resPath = fso.BuildPath(TEMPD, "kids_fw_un.txt");
+  var s = "$ErrorActionPreference='Continue'" + NL;
+  s += "try {" + NL;
+  s += "  $r = @(Get-NetFirewallRule -DisplayName 'KIDS-BLOCK-*' -ErrorAction SilentlyContinue)" + NL;
+  s += "  $r += @(Get-NetFirewallRule -DisplayName 'DSH-BLOCK-*' -ErrorAction SilentlyContinue)" + NL;
+  s += "  $r = $r | Sort-Object -Property Name -Unique" + NL;
+  s += "  $c = $r.Count" + NL;
+  s += "  if ($c -gt 0) { $r | Remove-NetFirewallRule -ErrorAction SilentlyContinue }" + NL;
+  s += "  'OK ' + $c | Set-Content -LiteralPath '" + resPath + "' -Encoding ASCII" + NL;
+  s += "} catch { 'ERR ' + $_.Exception.GetType().Name | Set-Content -LiteralPath '" + resPath + "' -Encoding ASCII }" + NL;
+  try {
+    if (fso.FileExists(resPath)) fso.DeleteFile(resPath, true);
+    writeText(psPath, s, true);
+    runHidden('"' + PS + '" -NoProfile -ExecutionPolicy Bypass -File "' + psPath + '"');
+    var r = fso.FileExists(resPath) ? readTextRaw(resPath) : "";
+    fso.DeleteFile(psPath, true);
+    if (r) fso.DeleteFile(resPath, true);
+    if (r.substr(0, 2) === "OK") return { ok: true, n: r.substr(3) };
+    if (r.substr(0, 3) === "ERR") return { ok: false, msg: r.substr(4) };
+    return { ok: false, msg: "未返回结果" };
+  } catch (e) { return { ok: false, msg: e.message }; }
+}
+
+/* ============================================================
+   关浏览器 / 清 Service Worker
+   ============================================================ */
+function killBrowsers() {
+  var names = ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe",
+               "360se.exe", "360ChromeX.exe", "QQBrowser.exe", "SogouExplorer.exe",
+               "Douyin.exe", "aweme.exe", "抖音.exe"];
+  var n = 0;
+  try {
+    var loc = new ActiveXObject("WbemScripting.SWbemLocator");
+    var svc = loc.ConnectServer(".", "root\\cimv2");
+    for (var i = 0; i < names.length; i++) {
+      var col = svc.ExecQuery("SELECT * FROM Win32_Process WHERE Name='" + names[i] + "'");
+      var en = new Enumerator(col);
+      for (; !en.atEnd(); en.moveNext()) {
+        try { en.item().Terminate(); n++; } catch (e) {}
+      }
+    }
+  } catch (e) {}
+  return n;
+}
+
+function clearServiceWorkers() {
+  var la = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%");
+  var roots = ["\\Google\\Chrome\\User Data", "\\Microsoft\\Edge\\User Data", "\\BraveSoftware\\Brave-Browser\\User Data"];
+  var n = 0;
+  for (var i = 0; i < roots.length; i++) {
+    var root = la + roots[i];
+    try {
+      if (!fso.FolderExists(root)) continue;
+      var subs = fso.GetFolder(root).SubFolders;
+      var en = new Enumerator(subs);
+      for (; !en.atEnd(); en.moveNext()) {
+        var sw = fso.BuildPath(en.item().Path, "Service Worker");
+        try { if (fso.FolderExists(sw)) { fso.DeleteFolder(sw, true); n++; } } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  return n;
+}
+
+/* ============================================================
+   自检（两个域都在 1044 清单内）
+   ============================================================ */
+function blockedOf(host) {
+  /* hosts 双栈写的是 0.0.0.0 与 :: 两行（IPv6 行是 ::，不是 ::1），ping 默认走 IPv6
+     会读到 :: 而不命中判定，故强制 -4 只看 0.0.0.0 这一行；判定只认 0.0.0.0 */
+  var out = execOut('cmd /c ping -4 -n 1 -w 1000 ' + host);
+  if (out.indexOf("0.0.0.0") >= 0) return true;
+  if (!out) return null;
+  return false;
+}
+
+/* ============================================================
+   动作
+   ============================================================ */
+function askBlock() {
+  if (busy) return;
+  if (!pwExists()) { log("请先设置解除密码", "err"); return; }
+  doBlock();
+}
+
+function doBlock() {
+  if (busy) return;
+  busy = true; setDisabled(true);
+  log("开始屏蔽…");
+  try {
+    // 1) 先趁 hosts 干净解析真实 IP
+    var ips = resolveIps();
+    log("正在准备规则…", "dim");
+
+    // 2) 写 hosts（先清两族旧标记与残留，再追加一块 → 幂等）
+    var clean = buildCleanHosts();
+    log("清除旧块 " + clean.seg + " 个、清单残留行 " + clean.stray + " 条", "dim");
+    var text = clean.text + buildBlock();
+    writeHosts(text);
+    if (clean.broken > 0) log("警告：" + clean.broken + " 处标记块不完整，已原样保留", "err");
+    log("屏蔽已生效（" + DOMAINS.length + " 个站点域名，双栈 2 行/域）", "ok");
+    flushDns();
+    log("缓存已刷新（ipconfig /flushdns）", "dim");
+
+    // 3) 关浏览器 / 清缓存
+    if (document.getElementById("chkKill").checked) {
+      var k = killBrowsers();
+      if (k > 0) { log("已关闭 " + k + " 个浏览器进程", "ok"); waitMs(1500); }
+      var sw = clearServiceWorkers();
+      log("已清理 " + sw + " 个缓存目录", "dim");
+    } else {
+      log("跳过关闭浏览器（下次启动浏览器时生效）", "dim");
+    }
+
+    // 4) 防火墙
+    var fw = applyFirewall(ips.v4, ips.v6, findApp());
+    if (fw.ok) log("已补充网络规则 " + fw.n + " 条", "ok");
+    else log("网络规则：" + fw.msg, "err");
+
+    // 5) 自检（先出诊断两行，一次定性：路径重定向 / hosts 行是否真写进去）
+    log("HOSTS 路径：" + HOSTS, "dim");
+    var ht = readText(HOSTS);
+    log("hosts 行自检：www.4399.com=" + (ht.indexOf("0.0.0.0 www.4399.com") >= 0 ? "在" : "不在") +
+        "，www.poki.com=" + (ht.indexOf("0.0.0.0 www.poki.com") >= 0 ? "在" : "不在"), "dim");
+    var a = blockedOf("www.4399.com"), b = blockedOf("www.poki.com");
+    log("检查结果 —— 4399：" + (a === true ? "已屏蔽" : (a === false ? "未屏蔽" : "未知")) +
+        "，Poki：" + (b === true ? "已屏蔽" : (b === false ? "未屏蔽" : "未知")), (a && b) ? "ok" : "err");
+  } catch (e) {
+    log("失败：" + e.message, "err");
+  }
+  refreshState();
+  busy = false; setDisabled(false);
+}
+
+function doUnblock() {
+  if (busy) return;
+  if (hardenBlocked) { log("权限加固失败，请先重新设置密码", "err"); return; }
+  if (!pwExists()) { log("请先设置解除密码", "err"); return; }
+  var now = (new Date()).getTime();
+  if (now < pwLockUntil) {
+    document.getElementById("pwmsg").innerHTML = "锁定中，请等待 " + Math.ceil((pwLockUntil - now) / 1000) + " 秒";
+    return;
+  }
+  var pw = document.getElementById("pw").value;
+  if (!pw) { document.getElementById("pwmsg").innerHTML = "请输入密码"; return; }
+
+  var h = sha256(PWD_SALT + pw);
+  if (h !== storedHash()) {
+    pwFail++;
+    document.getElementById("pw").value = "";
+    if (pwFail >= 3) {
+      pwLockUntil = now + 30000; pwFail = 0;
+      document.getElementById("pwmsg").innerHTML = "密码错误 3 次，锁定 30 秒";
+      log("解除失败：密码错误 3 次，锁定 30 秒", "err");
+    } else {
+      document.getElementById("pwmsg").innerHTML = "密码错误，还可尝试 " + (3 - pwFail) + " 次";
+      log("解除失败：密码错误", "err");
+    }
+    return;
+  }
+
+  document.getElementById("pwmsg").innerHTML = "";
+  document.getElementById("pw").value = "";
+  busy = true; setDisabled(true);
+  log("密码正确，开始解除…");
+  try {
+    var clean = buildCleanHosts();
+    log("清除旧块 " + clean.seg + " 个、清单残留行 " + clean.stray + " 条", "dim");
+    writeHosts(clean.text);
+    if (clean.broken > 0) log("警告：" + clean.broken + " 处标记块不完整，已原样保留", "err");
+    log("屏蔽规则已清除（两族标记块均删，其余原样）", "ok");
+    flushDns();
+    log("缓存已刷新（ipconfig /flushdns）", "dim");
+
+    var fw = removeFirewall();
+    if (fw.ok) log("网络规则已移除 " + fw.n + " 条", "ok");
+    else log("网络规则：" + fw.msg, "err");
+  } catch (e) {
+    log("失败：" + e.message, "err");
+  }
+  refreshState();
+  busy = false; setDisabled(false);
+}
+
+function setDisabled(v) {
+  document.getElementById("btnBlock").disabled = v;
+  document.getElementById("btnUnblock").disabled = v;
+  document.getElementById("btnSetup").disabled = v;
+}
+function setActionsDisabled(v) {
+  document.getElementById("btnBlock").disabled = v;
+  document.getElementById("btnUnblock").disabled = v;
+  document.getElementById("pw").disabled = v;    // 未设好密码/加固失败时连输入框一起禁
+}
+
+function waitMs(ms) {
+  var end = (new Date()).getTime() + ms;
+  while ((new Date()).getTime() < end) { }
+}
+
+/* ============================================================
+   启动 / 提权
+   ============================================================ */
+function selfPath() {
+  var p = decodeURI(location.pathname);
+  p = p.replace(/^\//, "").replace(/\//g, "\\");
+  return p;
+}
+
+function init() {
+  var cmd = "";
+  try { cmd = ("" + app.commandLine).toLowerCase(); } catch (e) { cmd = ""; }
+  if (cmd.indexOf("/elevated") < 0) {
+    try {
+      var shl = new ActiveXObject("Shell.Application");
+      shl.ShellExecute(sh.ExpandEnvironmentStrings("%SystemRoot%") + "\\System32\\mshta.exe", '"' + selfPath() + '" /elevated', "", "runas", 1);
+      window.close();
+      return;
+    } catch (e) {
+      log("权限未获取，可能无法生效", "err");
+    }
+  }
+  try { window.resizeTo(660, 660); } catch (e) {}
+  var hardenErr = "";
+  if (pwExists()) {
+    try { hardenPwFile(); }                    // 幂等补跑：上轮加固失败，下次启动必定重试
+    catch (e) {
+      hardenErr = "权限加固失败，请重新设置";
+      hardenBlocked = true;                      // 解除入口守卫：先重新设置
+      log("权限加固失败：" + e.message, "err");
+    }
+  }
+  if (!pwExists() || hardenErr) {
+    document.getElementById("setupCard").style.display = "";
+    document.getElementById("setupmsg").innerHTML = hardenErr;
+    setActionsDisabled(true);                    // 按钮与解除输入框一并禁用
+    setDnsDisabled(true);                        // 加固失败/读取失败态：DNS 三按钮同门禁一并禁用
+    if (hardenErr) log("已回到首次运行设置，请重新设置密码", "err");
+    else log("首次运行：请先设置解除密码", "dim");
+  } else {
+    hardenBlocked = false;                       // 加固通过：解除输入框恢复可用
+    setActionsDisabled(false);
+    setDnsDisabled(false);
+    log("就绪", "dim");
+  }
+  refreshState();
+}
+</script>
+</body>
+</html>
