@@ -141,6 +141,55 @@
     <div class="hint">检测：系统解析 vs 223.5.5.5 逐域对比；切换前把当前 DNS 备份到 %ProgramData%\kidsblock-dnsbak.json，恢复按备份逐卡还原，备份不存在时不猜默认值。</div>
   </div>
 
+  <div class="card">
+    <div class="card-title">自定义域名</div>
+    <div class="row" style="margin-top:0">
+      <input type="text" id="txtCustom" placeholder="example.com" style="width:210px">
+      <button id="btnCustomAdd" class="neutral" onclick="customAdd()">加域</button>
+      <button id="btnCustomDel" class="danger" onclick="customDel()">删域</button>
+      <span id="custommsg" class="hint" style="margin-left:8px"></span>
+    </div>
+    <div class="hint">加域写入 %ProgramData%\kidsblock-custom.txt（放行域与已在清单的会拒收）；删域需先过解除密码；已屏蔽时自动重写块。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">守护模式</div>
+    <div class="row" style="margin-top:0">
+      <label class="killlab" style="margin-left:0">
+        <input type="checkbox" id="chkGuard" onchange="guardToggle()">
+        守护模式（块被抠自动补）
+      </label>
+      <span class="hint" style="margin-left:8px">每 5 分钟校验一次；家长解除后不补；关闭窗口即停。</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">高级</div>
+    <div class="row" style="margin-top:0">
+      <button id="btnDohCheck" class="neutral" onclick="dohCheck()">检测 DoH</button>
+      <button id="btnDohOff" class="danger" onclick="dohOff()">关闭浏览器 DoH</button>
+      <button id="btnDohRestore" class="neutral" onclick="dohRestore()">恢复 DoH</button>
+      <button id="btnProxyReport" class="neutral" onclick="proxyReport()">绕过风险检测</button>
+    </div>
+    <div class="row">
+      <button id="btnProxyOff" class="danger" onclick="proxyOff()">禁用系统代理</button>
+      <button id="btnProxyRestore" class="neutral" onclick="proxyRestore()">恢复系统代理</button>
+      <button id="btnTempAllow" class="danger" onclick="tempAllow()">临时放行 30 分钟</button>
+      <button id="btnCheckUpdate" class="neutral" onclick="checkUpdate()">检查清单更新</button>
+      <button id="btnPullUpdate" class="danger" onclick="pullUpdate()">从仓库拉取更新</button>
+    </div>
+    <div class="row">
+      <label class="killlab" style="margin-left:0">
+        <input type="checkbox" id="chkNight" onchange="chkNightChange()">
+        启用每晚 22:00 自动屏蔽
+      </label>
+      <button id="btnNightOn" class="neutral" onclick="nightOn()">启用夜间计划</button>
+      <button id="btnNightOff" class="neutral" onclick="nightOff()">关闭夜间计划</button>
+      <span class="hint" style="margin-left:8px">夜间只自动屏蔽，需密码手动解除</span>
+    </div>
+    <div class="hint">DoH/代理：写前备份到 ProgramData，恢复按备份还原；风险检测只列不禁；临时放行用上方域名输入框并需密码。</div>
+  </div>
+
   <div id="log" class="log"></div>
 </div>
 
@@ -155,6 +204,26 @@ var NL  = "\r\n";
 var PWD_SALT = "DSH::";
 /* 密码哈希存于 %ProgramData%\kidsblock.pw（小写 hex，无硬编码口令） */
 var PW_PATH = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock.pw");
+var AUDIT_PATH = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock.log");
+var CUSTOM_PATH = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-custom.txt");
+var GUARD_FLAG  = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-guard.flag");
+var DOH_BAK     = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-dohbak.txt");
+var PROX_BAK    = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-proxbak.txt");
+var TMP_ALLOW   = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-tmpallow.txt");
+var FLAG_LAUNCH = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-tasklaunch.flag");
+var FLAG_NIGHT  = fso.BuildPath(sh.ExpandEnvironmentStrings("%ProgramData%"), "kidsblock-night.flag");
+
+/* 16 个放行域：加域一律拒收（与内置清单同口径，屏蔽会误伤儿童/教育站） */
+var ALLOWED_DOMAINS = [
+  "barbie.com","cartoonnetwork.com","coolmath4kids.com","funbrain.com","hoodamath.com","lego.com","mathplayground.com","nick.com",
+  "nickjr.com","pbskids.org","chess.com","fortnite.com","lichess.org","minecraft.net","abcmouse.com","jiliguala.com"
+];
+
+/* 抽样自检固定 10 域（均已核在内置 1044 清单内） */
+var SAMPLE_DOMAINS = [
+  "www.douyin.com","www.bilibili.com","www.4399.com","www.poki.com","www.steampowered.com",
+  "www.epicgames.com","www.twitch.tv","www.youtube.com","www.7k7k.com","www.crazygames.com"
+];
 
 /* 本工具标记 */
 var MARK_HEAD = "# ==== KIDS-BLOCK BEGIN ====";
@@ -368,7 +437,7 @@ function isStray(l) {                          // 标记块之外、属于本清
   var a = t.split(" ");
   if (a.length < 2) return false;
   if (a[0] !== "0.0.0.0" && a[0] !== "::" && a[0] !== "::1") return false;
-  return DOMAIN_SET.indexOf("," + a[1].toLowerCase() + ",") >= 0;
+  return inAllSet(a[1]);                       // 内置 1044 + 运行时自定义，都算自家残留
 }
 
 function buildCleanHosts() {
@@ -402,13 +471,15 @@ function buildCleanHosts() {
   return { text: out.join(NL) + NL, seg: removedSeg, stray: removedStray, broken: broken };
 }
 
-function buildBlock() {
+function buildBlock(skip) {                    // skip：临时放行时本块剔除该域（一次性）
   var text = MARK_HEAD + NL;
-  text += "# block 1044 domains (724 base + 157 apex + 163 added 2026-12-19; B/D/G 16 allowed excluded)" + NL;
+  var list = allDomains();                      // 内置 1044 + 自定义（运行时并集）
+  text += "# block " + list.length + " domains (724 base + 157 apex + 163 added 2026-12-19 + custom; B/D/G 16 allowed excluded)" + NL;
   text += "# generated by kidsblock hta; delete this marked block to uninstall" + NL;
-  for (var i = 0; i < DOMAINS.length; i++) {
-    text += "0.0.0.0 " + DOMAINS[i] + NL;       // IPv4
-    text += ":: " + DOMAINS[i] + NL;            // IPv6（与旧工具一致，不用 ::1）
+  for (var i = 0; i < list.length; i++) {
+    if (skip && list[i] === skip) continue;     // 临时放行：本块不写该域
+    text += "0.0.0.0 " + list[i] + NL;          // IPv4
+    text += ":: " + list[i] + NL;               // IPv6（与旧工具一致，不用 ::1）
   }
   text += MARK_TAIL + NL;
   return text;
@@ -438,11 +509,18 @@ function refreshState() {
   var el = document.getElementById("state");
   try {
     var s = readText(HOSTS);
-    var marked = (s.indexOf(MARK_HEAD) >= 0 && s.indexOf(MARK_TAIL) >= 0) ||
-                 (s.indexOf(OLD_HEAD) >= 0 && s.indexOf(OLD_TAIL) >= 0);
-    var blocked = marked && s.indexOf("0.0.0.0 www.poki.com") >= 0;
-    el.className = "badge " + (blocked ? "on" : "off");
-    el.innerHTML = blocked ? "已屏蔽" : "未屏蔽";
+    var marked = hasMark(s);
+    var n = countBlockedIn(s), exp = expectedCount();
+    if (!marked) {
+      el.className = "badge off";
+      el.innerHTML = "未屏蔽";
+    } else if (n < exp) {                        // 块被抠掉一部分：红字报不完整
+      el.className = "badge on";
+      el.innerHTML = "块不完整 " + n + "/" + exp;
+    } else {
+      el.className = "badge on";
+      el.innerHTML = "已屏蔽 (" + n + "/" + exp + ")";
+    }
   } catch (e) {
     el.className = "badge";
     el.innerHTML = "读取失败";
@@ -773,11 +851,12 @@ function dnsSet() {
     body += "  'ERR ' + $_.Exception.Message | Set-Content -LiteralPath $res -Encoding ASCII" + NL;
     body += "}" + NL;
     var r = runPsScript("kids_dns_set", body, 20000);
-    if (/^OK /.test(r)) { flushDns(); log("已切换公共 DNS（" + r + "）；备份：" + DNS_BAK, "ok"); }
+    if (/^OK /.test(r)) { flushDns(); log("已切换公共 DNS（" + r + "）；备份：" + DNS_BAK, "ok"); appendAudit("DNS_SET_OK", r); }
     else if (r === "TIMEOUT") { log("切换公共 DNS 超时：DNS 可能只改了一半，请点「恢复自动 DNS」", "err"); }
-    else { log("切换公共 DNS 失败：" + (r || "无结果（未写结果文件）"), "err"); }
+    else { log("切换公共 DNS 失败：" + (r || "无结果（未写结果文件）"), "err"); appendAudit("DNS_SET_FAIL", r || "no-result"); }
   } catch (e) {
     log("切换公共 DNS 失败：" + e.message, "err");
+    appendAudit("DNS_SET_FAIL", e.message);
   }
   busy = false; setDisabled(false); setDnsDisabled(false);
 }
@@ -788,6 +867,7 @@ function dnsRestore() {
   try {
     if (!fso.FileExists(DNS_BAK)) {
       log("恢复自动 DNS 失败：备份文件不存在（" + DNS_BAK + "），不猜默认值", "err");
+      appendAudit("DNS_RESTORE_FAIL", "no-backup");
       busy = false; setDisabled(false); setDnsDisabled(false);
       return;
     }
@@ -818,13 +898,665 @@ function dnsRestore() {
       var okN = mr ? mr[1] : "?", failN = mr ? parseInt(mr[2], 10) : 0, failedList = mr ? mr[3] : "";
       if (failN > 0) log("已恢复自动 DNS：已还原 " + okN + " 个接口，失败 " + failN + " 个（" + failedList + "），请检查后重试；备份保留：" + DNS_BAK, "err");
       else log("已恢复自动 DNS：已还原 " + okN + " 个接口；备份保留：" + DNS_BAK, "ok");
+      appendAudit(failN > 0 ? "DNS_RESTORE_PARTIAL" : "DNS_RESTORE_OK", r);
     }
     else if (r === "TIMEOUT") { log("恢复自动 DNS 超时：恢复可能未完成，请再点一次", "err"); }
-    else { log("恢复自动 DNS 失败：" + (r || "无结果（未写结果文件）"), "err"); }
+    else { log("恢复自动 DNS 失败：" + (r || "无结果（未写结果文件）"), "err"); appendAudit("DNS_RESTORE_FAIL", r || "no-result"); }
   } catch (e) {
     log("恢复自动 DNS 失败：" + e.message, "err");
+    appendAudit("DNS_RESTORE_FAIL", e.message);
   }
   busy = false; setDisabled(false); setDnsDisabled(false);
+}
+
+/* ============================================================
+   审计日志 / 自定义加域 / 块完整性与守护 / 抽样自检 / hosts ACL
+   ============================================================ */
+var auditWarned = false;
+function pad2(n) { return ("0" + n).slice(-2); }
+
+/* 审计日志：追加 %ProgramData%\kidsblock.log，行格式 [yyyy-MM-dd HH:mm:ss] ACTION detail；
+   超 512KB 先删旧再写一行 rotated；写失败只提示一次，绝不阻断主流程 */
+function appendAudit(action, detail) {
+  try {
+    if (fso.FileExists(AUDIT_PATH)) {
+      var sz = fso.GetFile(AUDIT_PATH).Size;
+      if (sz > 524288) {
+        fso.DeleteFile(AUDIT_PATH, true);
+        var fr = fso.CreateTextFile(AUDIT_PATH, true, false);
+        fr.WriteLine("[rotated] previous_size=" + sz);
+        fr.Close();
+      }
+    }
+    var t = new Date();
+    var line = "[" + t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate()) +
+               " " + pad2(t.getHours()) + ":" + pad2(t.getMinutes()) + ":" + pad2(t.getSeconds()) +
+               "] " + action + " " + (detail == null ? "" : detail);
+    var f = fso.OpenTextFile(AUDIT_PATH, 8, true, 0);
+    f.WriteLine(line);
+    f.Close();
+  } catch (e) {
+    if (!auditWarned) { auditWarned = true; log("审计日志写入失败（不阻断）：" + e.message, "err"); }
+  }
+}
+
+/* ---------- 自定义加域 ---------- */
+var customList = [];
+var CUSTOM_RE = /^[A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]{2,}$/;
+function arrHas(a, v) { for (var i = 0; i < a.length; i++) if (a[i] === v) return true; return false; }
+function isAllowedDomain(d) {
+  for (var i = 0; i < ALLOWED_DOMAINS.length; i++) if (ALLOWED_DOMAINS[i] === d) return true;
+  return false;
+}
+function loadCustom() {
+  customList = [];
+  if (!fso.FileExists(CUSTOM_PATH)) return 0;
+  var s = "";
+  try { s = readText(CUSTOM_PATH); }
+  catch (e) { log("读取自定义清单失败：" + e.message, "err"); return 0; }
+  var lines = s.replace(/\r\n/g, "\n").split("\n"), i, d, bad = 0, dup = 0;
+  for (i = 0; i < lines.length; i++) {
+    d = trim(lines[i]).toLowerCase();
+    if (!d) continue;
+    if (!CUSTOM_RE.test(d)) { bad++; log("自定义清单跳过非法行：" + trim(lines[i]), "err"); continue; }
+    if (DOMAIN_SET.indexOf("," + d + ",") >= 0 || arrHas(customList, d)) { dup++; continue; }
+    customList.push(d);
+  }
+  if (bad || dup) log("自定义清单：跳过非法 " + bad + " 行、重复 " + dup + " 行", "dim");
+  return customList.length;
+}
+function saveCustom() { writeText(CUSTOM_PATH, customList.length ? customList.join(NL) + NL : "", false); }
+function customSetStr() { return "," + customList.join(",") + ","; }
+function inAllSet(d) {
+  d = String(d).toLowerCase();
+  if (DOMAIN_SET.indexOf("," + d + ",") >= 0) return true;
+  if (customList.length && customSetStr().indexOf("," + d + ",") >= 0) return true;
+  return false;
+}
+function allDomains() { return DOMAINS.concat(customList); }
+function expectedCount() { return DOMAINS.length + customList.length; }
+
+function customAdd() {
+  if (busy) return;
+  var box = document.getElementById("txtCustom");
+  var msg = document.getElementById("custommsg");
+  var v = trim(box.value).toLowerCase();
+  msg.innerHTML = "";
+  if (!v) { msg.innerHTML = "请输入域名"; return; }
+  if (!CUSTOM_RE.test(v)) { log("加域失败：格式非法 " + v, "err"); return; }
+  if (isAllowedDomain(v)) { log("加域失败：" + v + " 是放行域，不拦", "err"); return; }
+  if (DOMAIN_SET.indexOf("," + v + ",") >= 0) { log("加域失败：" + v + " 已在内置清单（" + DOMAINS.length + "）内", "err"); return; }
+  if (arrHas(customList, v)) { log("加域失败：" + v + " 已在自定义清单内", "err"); return; }
+  customList.push(v);
+  try { saveCustom(); }
+  catch (e) { customList.pop(); log("加域失败：写入自定义清单出错 " + e.message, "err"); return; }
+  box.value = "";
+  appendAudit("CUSTOM_ADD", v);
+  log("已加域 " + v + "（当前 " + expectedCount() + " 个）", "ok");
+  rewriteIfBlocked();
+  refreshState();
+}
+
+function pwOkForDelete() {                       // 删域密码校验：与解除屏蔽同口径（含锁定与错次）
+  if (hardenBlocked) { log("权限加固失败，请先重新设置密码", "err"); return false; }
+  if (!pwExists()) { log("请先设置解除密码", "err"); return false; }
+  var now = (new Date()).getTime();
+  if (now < pwLockUntil) {
+    document.getElementById("custommsg").innerHTML = "锁定中，请等待 " + Math.ceil((pwLockUntil - now) / 1000) + " 秒";
+    return false;
+  }
+  var pw = document.getElementById("pw").value;
+  if (!pw) { document.getElementById("custommsg").innerHTML = "请输入密码"; return false; }
+  var h = sha256(PWD_SALT + pw);
+  if (h !== storedHash()) {
+    pwFail++;
+    document.getElementById("pw").value = "";
+    if (pwFail >= 3) {
+      pwLockUntil = now + 30000; pwFail = 0;
+      document.getElementById("custommsg").innerHTML = "密码错误 3 次，锁定 30 秒";
+      log("删域失败：密码错误 3 次，锁定 30 秒", "err");
+      appendAudit("CUSTOM_DEL_FAIL", "locked after 3 wrong");
+    } else {
+      document.getElementById("custommsg").innerHTML = "密码错误，还可尝试 " + (3 - pwFail) + " 次";
+      log("删域失败：密码错误", "err");
+      appendAudit("CUSTOM_DEL_FAIL", "attempt=" + pwFail);
+    }
+    return false;
+  }
+  document.getElementById("pw").value = "";
+  return true;
+}
+
+function customDel() {
+  if (busy) return;
+  var box = document.getElementById("txtCustom");
+  var msg = document.getElementById("custommsg");
+  var v = trim(box.value).toLowerCase();
+  msg.innerHTML = "";
+  if (!v) { msg.innerHTML = "请输入要删的自定义域名"; return; }
+  if (!arrHas(customList, v)) { log("删域失败：" + v + " 不在自定义清单（内置 " + DOMAINS.length + " 个不可删）", "err"); return; }
+  if (!pwOkForDelete()) return;                  // 密码过后才执行
+  var i, pos = -1;
+  for (i = 0; i < customList.length; i++) if (customList[i] === v) { pos = i; break; }
+  if (pos < 0) return;
+  customList.splice(pos, 1);
+  try { saveCustom(); }
+  catch (e) { customList.splice(pos, 0, v); log("删域失败：写回自定义清单出错 " + e.message, "err"); return; }
+  box.value = "";
+  appendAudit("CUSTOM_DEL", v);
+  log("已删域 " + v + "（当前 " + expectedCount() + " 个）", "ok");
+  rewriteIfBlocked();
+  refreshState();
+}
+
+/* 加域无需密码；删域已过密码。当前已屏蔽则按新清单重写块 */
+function rewriteIfBlocked() {
+  try {
+    var s = readText(HOSTS);
+    if (!hasMark(s)) { log("当前未屏蔽，规则将于下次「立即屏蔽」生效", "dim"); return false; }
+    var clean = buildCleanHosts();
+    writeHosts(clean.text + buildBlock());
+    flushDns();
+    log("已按新清单重写屏蔽块（" + expectedCount() + " 个域）", "ok");
+    return true;
+  } catch (e) {
+    log("重写屏蔽块失败：" + e.message, "err");
+    return false;
+  }
+}
+
+/* ---------- 块完整性与守护 ---------- */
+function hasMark(s) {
+  return (s.indexOf(MARK_HEAD) >= 0 && s.indexOf(MARK_TAIL) >= 0) ||
+         (s.indexOf(OLD_HEAD) >= 0 && s.indexOf(OLD_TAIL) >= 0);
+}
+function countBlockedIn(s) {                    // 只数自家标记块内的 0.0.0.0 行
+  var lines = s.replace(/\r\n/g, "\n").split("\n");
+  var inB = false, n = 0, i, t;
+  for (i = 0; i < lines.length; i++) {
+    t = trim(lines[i]);
+    if (t === MARK_HEAD || t === OLD_HEAD) { inB = true; continue; }
+    if (t === MARK_TAIL || t === OLD_TAIL) { inB = false; continue; }
+    if (inB && /^0\.0\.0\.0\s+\S+$/.test(t)) n++;
+  }
+  return n;
+}
+function countBlocked() {
+  try { return countBlockedIn(readText(HOSTS)); } catch (e) { return -1; }
+}
+function guardOn() { try { return fso.FileExists(GUARD_FLAG); } catch (e) { return false; } }
+function guardToggle() {
+  var on = document.getElementById("chkGuard").checked;
+  try {
+    if (on) writeText(GUARD_FLAG, "1", false);
+    else if (fso.FileExists(GUARD_FLAG)) fso.DeleteFile(GUARD_FLAG, true);
+  } catch (e) {
+    log("守护开关写入失败：" + e.message, "err");
+    document.getElementById("chkGuard").checked = guardOn();
+    return;
+  }
+  appendAudit(on ? "GUARD_ON" : "GUARD_OFF", "");
+  log(on ? "守护模式已开启（每 5 分钟校验，关窗即停）" : "守护模式已关闭", "ok");
+  guardSkipLogged = false;
+}
+var guardTimer = null, guardSkipLogged = false;
+function guardTick() {                          /* setInterval 300000；HTA 窗口关闭即进程结束，定时器随之销毁 */
+  if (busy || !guardOn()) return;
+  try {
+    var s = readText(HOSTS);
+    if (!hasMark(s)) {                          /* 家长已解除：不补，只提示一次 */
+      if (!guardSkipLogged) { guardSkipLogged = true; log("守护：块已解除，不补", "dim"); }
+      return;
+    }
+    var n = countBlockedIn(s), exp = expectedCount();
+    if (n < exp) {
+      log("守护：块不完整 " + n + "/" + exp + "，自动补写…", "dim");
+      doBlock(true);                            // 守护补写：跳过关浏览器
+      appendAudit("GUARD_REPAIR", "was=" + n + " expect=" + exp);
+    }
+  } catch (e) {
+    log("守护校验失败：" + e.message, "err");
+  }
+}
+
+/* ---------- 抽样自检（10 域：hosts 行 + ping -4） ---------- */
+function sampleCheck() {
+  var ht = "";
+  try { ht = readText(HOSTS); } catch (e) { log("抽样自检失败：读 hosts 出错 " + e.message, "err"); appendAudit("SELFTEST_FAIL", "read-hosts " + e.message); return; }
+  log("HOSTS 路径：" + HOSTS, "dim");
+  var list = [], i, d;
+  for (i = 0; i < SAMPLE_DOMAINS.length; i++) {
+    d = SAMPLE_DOMAINS[i];
+    if (DOMAIN_SET.indexOf("," + d + ",") >= 0) list.push(d); else log("抽样跳过（不在清单）：" + d, "dim");
+  }
+  var bad = [], inHosts = 0;
+  for (i = 0; i < list.length; i++) {
+    d = list[i];
+    var has = ht.indexOf("0.0.0.0 " + d) >= 0;
+    if (has) inHosts++;
+    var p = blockedOf(d);
+    if (!has || p !== true) bad.push(d + (has ? "(ping未拦)" : "(hosts缺行)"));
+  }
+  log("hosts 行自检：" + inHosts + "/" + list.length + " 个抽样域有 0.0.0.0 行", "dim");
+  if (bad.length) {
+    log("抽样自检未拦住 " + bad.length + "/" + list.length + "：" + bad.join(", "), "err");
+    appendAudit("SELFTEST_FAIL", bad.join(","));
+  } else {
+    log("抽样自检 " + list.length + "/" + list.length + " 通过", "ok");
+  }
+}
+
+/* ---------- hosts ACL 校验：仅异常才 /reset，绝不移除 Users 读权 ---------- */
+function hardenHostsCheck() {
+  var out = "";
+  try { out = execOut('icacls "' + HOSTS + '"', 8000); } catch (e) { out = ""; }
+  if (!out) { log("hosts 权限检查：icacls 无输出，跳过", "dim"); return; }
+  /* 保险：全输出里连 Users/Everyone/S-1-1-0 都认不出（账户名本地化等）→ 跳过 reset，绝不盲改 */
+  if (!/Users|Everyone|S-1-1-0|S-1-5-32-545/.test(out)) {
+    log("权限格式无法识别，跳过", "dim");
+    return;
+  }
+  var lines = out.replace(/\r\n/g, "\n").split("\n");
+  var users = "", admins = "", i, L;
+  for (i = 0; i < lines.length; i++) {
+    L = lines[i];
+    if (/Users|Everyone|S-1-1-0|S-1-5-32-545/.test(L) && !/Administrators|S-1-5-32-544/.test(L)) { if (!users) users = L; }
+    if (/Administrators|S-1-5-32-544/.test(L)) { if (!admins) admins = L; }
+  }
+  /* ReadControl 不算写权，写权表已剔除该标记；读权表保留 R/RX/GR 与 F/M 等 */
+  var usersRead   = !!users && /\((R|RX|GR|F|M|WD|WEA|WO|DC)\)/.test(users);
+  var usersWrite  = !!users && /\((F|M|WD|WEA|WO|DC)\)/.test(users);
+  var adminsWrite = !!admins && /\((F|M|WD|WEA|WO|DC)\)/.test(admins);
+  var bad = (!users) || usersWrite || !usersRead || !adminsWrite;
+  if (!bad) { log("hosts 权限正常", "dim"); return; }
+  var why = !users ? "Users/Everyone 读权项缺失" : (usersWrite ? "非管理员可写" : (!usersRead ? "Users 读权被移除" : "Administrators 无写权"));
+  var rc = -1;
+  try { rc = sh.Run('icacls "' + HOSTS + '" /reset', 0, true); } catch (e2) { rc = -1; }
+  if (rc === 0) log("hosts 权限异常（" + why + "），已按继承默认恢复（icacls /reset 退出码 0）", "ok");
+  else log("hosts 权限异常（" + why + "）且恢复失败（icacls /reset 退出码 " + rc + "），不阻断主流程", "err");
+}
+
+
+/* ============================================================
+   高级：DoH / 代理与 VPN / 临时放行 / 夜间计划 / 检查更新
+   ============================================================ */
+var DOH_KEYS = [
+  { alias: "Edge",    key: "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\DnsOverHttpsMode",   w: true },
+  { alias: "Chrome",  key: "HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\DnsOverHttpsMode",    w: true },
+  { alias: "Firefox", key: "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\DnsOverHttpsMode",  w: false }
+];
+var PROX_BASE = [
+  { alias: "HKCU", base: "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings" },
+  { alias: "HKLM", base: "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings" }
+];
+function safeVal(v) { v = trim(String(v)); return /^[A-Za-z0-9._-]{0,64}$/.test(v) ? v : null; }
+function safeUrl(v) { v = trim(String(v)); return /^[A-Za-z0-9:./?=&_%\-]{0,200}$/.test(v) ? v : null; }
+
+function regQueryVal(key, name) {               // 读单个注册表值；读不到返回 null
+  name = name || "DnsOverHttpsMode";
+  var out = "";
+  try { out = execOut('reg query "' + key + '" /v ' + name, 8000); } catch (e) { return null; }
+  var lines = out.replace(/\r\n/g, "\n").split("\n"), i, t;
+  for (i = 0; i < lines.length; i++) {
+    if (new RegExp(name, "i").test(lines[i]) && /REG_(SZ|EXPAND_SZ|DWORD|MULTI_SZ)/i.test(lines[i])) {
+      t = trim(lines[i]).replace(/\s+/g, " ").split(" ");
+      return t.length >= 3 ? t[t.length - 1] : null;
+    }
+  }
+  return null;
+}
+function fmtHM(ms) { var d = new Date(ms); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+
+function dohCheck() {                           // 检测 DoH：Edge/Chrome/Firefox 三键，Firefox 只检测不改
+  var i, k, v;
+  for (i = 0; i < DOH_KEYS.length; i++) {
+    k = DOH_KEYS[i];
+    v = regQueryVal(k.key);
+    if (!k.w) { log(v ? ("Firefox 策略 DnsOverHttpsMode=" + v) : "Firefox 未配置强制 DoH", "dim"); }
+    else log(k.alias + " DoH 策略：" + (v ? v : "未配置"), "dim");
+  }
+}
+function dohOff() {                             // 关闭浏览器 DoH：先备份两键现值（含「原本不存在」态）再写 off
+  if (busy) return;
+  busy = true; setDisabled(true);
+  try {
+    var i, k, v, lines = [];
+    for (i = 0; i < 2; i++) {
+      k = DOH_KEYS[i]; v = regQueryVal(k.key);
+      lines.push(k.alias + "=" + (v == null ? "ABSENT" : (safeVal(v) != null ? v : "ABSENT")));
+    }
+    writeText(DOH_BAK, lines.join(NL) + NL, false);
+    var ok = 0;
+    for (i = 0; i < 2; i++) {
+      k = DOH_KEYS[i];
+      if (runHidden('reg add "' + k.key + '" /v DnsOverHttpsMode /d off /f') === 0) ok++;
+      else log(k.alias + " 写入失败（reg add 退出码非 0）", "err");
+    }
+    appendAudit("DOH_OFF", "ok=" + ok + "/2 backup=" + DOH_BAK);
+    log("已关闭浏览器 DoH（Edge/Chrome 置 off，" + ok + "/2）；备份：" + DOH_BAK, ok === 2 ? "ok" : "err");
+    dohCheck();
+  } catch (e) { log("关闭 DoH 失败：" + e.message, "err"); appendAudit("DOH_OFF_FAIL", e.message); }
+  busy = false; setDisabled(false);
+}
+function dohRestore() {                         // 恢复 DoH：按备份还原，原本无值则删值
+  if (busy) return;
+  if (!fso.FileExists(DOH_BAK)) { log("恢复 DoH 失败：备份不存在（" + DOH_BAK + "）", "err"); return; }
+  busy = true; setDisabled(true);
+  try {
+    var lines = readText(DOH_BAK).replace(/\r\n/g, "\n").split("\n");
+    var i, j, k, val, ok = 0, n = 0;
+    for (i = 0; i < 2; i++) {
+      k = DOH_KEYS[i]; val = null;
+      for (j = 0; j < lines.length; j++) if (lines[j].indexOf(k.alias + "=") === 0) { val = trim(lines[j].substring(k.alias.length + 1)); break; }
+      n++;
+      if (val == null || val === "" || val === "ABSENT") {
+        if (runHidden('reg delete "' + k.key + '" /v DnsOverHttpsMode /f') === 0) ok++;
+      } else if (safeVal(val) != null) {
+        if (runHidden('reg add "' + k.key + '" /v DnsOverHttpsMode /d "' + val + '" /f') === 0) ok++;
+      } else { log(k.alias + " 备份值格式异常，跳过", "err"); }
+    }
+    appendAudit("DOH_RESTORE", "ok=" + ok + "/" + n);
+    log("已按备份恢复 DoH（" + ok + "/" + n + "）；备份：" + DOH_BAK, ok === n ? "ok" : "err");
+    dohCheck();
+  } catch (e) { log("恢复 DoH 失败：" + e.message, "err"); appendAudit("DOH_RESTORE_FAIL", e.message); }
+  busy = false; setDisabled(false);
+}
+
+function proxyReport() {                        // 绕过风险检测：一次报告（只列不禁）
+  var i, b, en, pac;
+  for (i = 0; i < PROX_BASE.length; i++) {
+    b = PROX_BASE[i];
+    en = regQueryVal(b.base, "ProxyEnable");
+    pac = regQueryVal(b.base, "AutoConfigURL");
+    log(b.alias + " ProxyEnable=" + (en == null ? "未设置" : en) +
+        "，AutoConfigURL=" + (pac == null ? "未设置" : (pac === "" ? "(空)" : pac)), "dim");
+  }
+  var names = "";
+  try {
+    names = execOut(psCmd("(Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -match 'VPN|TAP|WireGuard|Tunnel' } | ForEach-Object { $_.Name }) -join ','"), 8000);
+  } catch (e) { names = ""; }
+  names = trim(names.replace(/[\r\n]/g, ""));
+  log(names ? ("疑似 VPN/隧道适配器（只列不禁，误伤家长网络）：" + names) : "未发现 Up 状态的 VPN/隧道适配器", "dim");
+  appendAudit("PROXY_REPORT", "adapters=" + (names || "-"));
+}
+function proxyOff() {                           // 禁用系统代理：先备份 ProxyEnable/AutoConfigURL 再置 0/清 PAC
+  if (busy) return;
+  busy = true; setDisabled(true);
+  try {
+    var i, b, en, pac, lines = [];
+    for (i = 0; i < PROX_BASE.length; i++) {
+      b = PROX_BASE[i];
+      en = regQueryVal(b.base, "ProxyEnable");
+      pac = regQueryVal(b.base, "AutoConfigURL");
+      lines.push(b.alias + " ProxyEnable=" + (en == null ? "ABSENT" : (safeVal(en) != null ? en : "ABSENT")));
+      lines.push(b.alias + " AutoConfigURL=" + (pac == null ? "ABSENT" : (safeUrl(pac) != null ? pac : "ABSENT")));
+    }
+    writeText(PROX_BAK, lines.join(NL) + NL, false);
+    var ok = 0, n = 0;
+    for (i = 0; i < PROX_BASE.length; i++) {
+      b = PROX_BASE[i]; n += 2;
+      if (runHidden('reg add "' + b.base + '" /v ProxyEnable /t REG_DWORD /d 0 /f') === 0) ok++;
+      pac = regQueryVal(b.base, "AutoConfigURL");
+      if (pac == null) ok++;
+      else if (runHidden('reg delete "' + b.base + '" /v AutoConfigURL /f') === 0) ok++;
+    }
+    appendAudit("PROXY_OFF", "ok=" + ok + "/" + n + " backup=" + PROX_BAK);
+    log("已禁用系统代理（ProxyEnable=0、PAC 已清，" + ok + "/" + n + "）；备份：" + PROX_BAK, ok === n ? "ok" : "err");
+  } catch (e) { log("禁用系统代理失败：" + e.message, "err"); appendAudit("PROXY_OFF_FAIL", e.message); }
+  busy = false; setDisabled(false);
+}
+function bakGet(lines, prefix) {
+  for (var i = 0; i < lines.length; i++) if (lines[i].indexOf(prefix) === 0) return trim(lines[i].substring(prefix.length));
+  return null;
+}
+function proxyRestore() {                       // 恢复系统代理：按备份还原（原本无值则删值）
+  if (busy) return;
+  if (!fso.FileExists(PROX_BAK)) { log("恢复系统代理失败：备份不存在（" + PROX_BAK + "）", "err"); return; }
+  busy = true; setDisabled(true);
+  try {
+    var lines = readText(PROX_BAK).replace(/\r\n/g, "\n").split("\n");
+    var i, b, en, pac, ok = 0, n = 0;
+    for (i = 0; i < PROX_BASE.length; i++) {
+      b = PROX_BASE[i];
+      en = bakGet(lines, b.alias + " ProxyEnable=");
+      pac = bakGet(lines, b.alias + " AutoConfigURL=");
+      if (en != null && en !== "ABSENT" && safeVal(en) != null) {
+        n++; if (runHidden('reg add "' + b.base + '" /v ProxyEnable /t REG_DWORD /d ' + (en === "1" ? "1" : "0") + ' /f') === 0) ok++;
+      } else if (en === "ABSENT") { n++; if (runHidden('reg delete "' + b.base + '" /v ProxyEnable /f') === 0) ok++; }
+      if (pac != null && pac !== "ABSENT" && safeUrl(pac) != null) {
+        n++; if (runHidden('reg add "' + b.base + '" /v AutoConfigURL /d "' + pac + '" /f') === 0) ok++;
+      } else if (pac === "ABSENT") { n++; if (runHidden('reg delete "' + b.base + '" /v AutoConfigURL /f') === 0) ok++; }
+    }
+    appendAudit("PROXY_RESTORE", "ok=" + ok + "/" + n);
+    log("已按备份恢复系统代理（" + ok + "/" + n + "）；备份：" + PROX_BAK, ok === n ? "ok" : "err");
+  } catch (e) { log("恢复系统代理失败：" + e.message, "err"); appendAudit("PROXY_RESTORE_FAIL", e.message); }
+  busy = false; setDisabled(false);
+}
+
+function tempAllow() {                          // 临时放行 30 分钟：txtCustom + 密码 → 剔除该域 → 到期计划任务补写
+  if (busy) return;
+  if (hardenBlocked) { log("权限加固失败，请先重新设置密码", "err"); return; }
+  var box = document.getElementById("txtCustom");
+  var v = trim(box.value).toLowerCase();
+  document.getElementById("custommsg").innerHTML = "";
+  if (!v) { document.getElementById("custommsg").innerHTML = "请输入要临时放行的域名"; return; }
+  if (!CUSTOM_RE.test(v)) { log("临时放行失败：格式非法 " + v, "err"); return; }
+  if (!inAllSet(v)) { log("临时放行失败：" + v + " 不在清单（内置+自定义）", "err"); return; }
+  if (!pwOkForDelete()) return;                  // 需密码（与删域同口径）
+  busy = true; setDisabled(true);
+  try {
+    var exp = (new Date()).getTime() + 30 * 60 * 1000;
+    writeText(TMP_ALLOW, v + " " + exp + NL, false);
+    var clean = buildCleanHosts();
+    writeHosts(clean.text + buildBlock(v));       // 本块剔除该域（一次性）
+    flushDns();
+    var t2 = new Date(exp + 60000);              // 任务时点 = 到期 + 1 分钟
+    var sd = t2.getFullYear() + "/" + pad2(t2.getMonth() + 1) + "/" + pad2(t2.getDate());
+    var st = pad2(t2.getHours()) + ":" + pad2(t2.getMinutes());
+    var tr = 'cmd /c echo ' + String(Date.now()) + ' > ' + FLAG_LAUNCH + ' & mshta.exe \\"' + selfPath() + '\\"';
+    var unsafe = !pathSafe();                    // 修4：路径含 & | < > ^ " % 一律不建任务、不下发 cmd
+    var rc = -1;
+    if (!unsafe) rc = runHidden('schtasks /create /tn KidsBlockTempAllow /sc once /sd ' + sd + ' /st ' + st + ' /rl highest /tr "' + tr + '" /f');
+    if (unsafe || rc !== 0) {
+      /* 修1：任务没建成 → 立即回滚全块，域恢复屏蔽，不留「已放行却不会补写」的半吊子状态 */
+      try {
+        var c2 = buildCleanHosts();
+        writeHosts(c2.text + buildBlock());
+        flushDns();
+      } catch (e2) { log("回滚失败：" + e2.message, "err"); }
+      try { if (fso.FileExists(TMP_ALLOW)) fso.DeleteFile(TMP_ALLOW, true); } catch (e3) {}
+      appendAudit("TEMP_ALLOW_FAIL", unsafe ? "unsafe-path rolled_back=1" : ("task_rc=" + rc + " rolled_back=1"));
+      if (unsafe) log("安装路径含特殊字符，不建任务；已回滚，域恢复屏蔽", "err");
+      else log("计划任务创建失败，已回滚，域恢复屏蔽（schtasks 退出码 " + rc + "）", "err");
+      refreshState();
+      busy = false; setDisabled(false);
+      return;
+    }
+    appendAudit("TEMP_ALLOW", v + " until=" + exp + " task_rc=" + rc);
+    log("已临时放行 " + v + " 至 " + fmtHM(exp) + "（30 分钟，到期自动补写）", "ok");
+    box.value = "";
+    refreshState();
+  } catch (e) { log("临时放行失败：" + e.message, "err"); appendAudit("TEMP_ALLOW_FAIL", e.message); }
+  busy = false; setDisabled(false);
+}
+
+function nightOn() {                            // 启用每晚 22:00 自动屏蔽（不设自动解除，需密码手动解除）
+  if (busy) return;
+  if (!pathSafe()) { log("安装路径含特殊字符，不建任务", "err"); appendAudit("NIGHT_ON_FAIL", "unsafe-path"); refreshNight(); return; }
+  var tr = 'cmd /c echo ' + String(Date.now()) + ' > ' + FLAG_NIGHT + ' & mshta.exe \\"' + selfPath() + '\\"';
+  var rc = runHidden('schtasks /create /tn KidsBlockNightly /sc daily /st 22:00 /rl highest /tr "' + tr + '" /f');
+  if (rc === 0) { log("已启用每晚 22:00 自动屏蔽（需密码手动解除）", "ok"); appendAudit("NIGHT_ON", "rc=0"); }
+  else { log("启用夜间计划失败（schtasks 退出码 " + rc + "）", "err"); appendAudit("NIGHT_ON_FAIL", "rc=" + rc); }
+  refreshNight();
+}
+function nightOff() {
+  var rc = runHidden('schtasks /delete /tn KidsBlockNightly /f');
+  if (rc === 0) { log("已关闭夜间计划", "ok"); appendAudit("NIGHT_OFF", "rc=0"); }
+  else { log("关闭夜间计划失败（schtasks 退出码 " + rc + "）", "err"); appendAudit("NIGHT_OFF_FAIL", "rc=" + rc); }
+  refreshNight();
+}
+function refreshNight() {                       // query 失败 = 未启用
+  var on = false;
+  try { on = execOut('schtasks /query /tn KidsBlockNightly', 8000).indexOf("KidsBlockNightly") >= 0; } catch (e) { on = false; }
+  document.getElementById("chkNight").checked = on;
+}
+function chkNightChange() {
+  if (document.getElementById("chkNight").checked) nightOn(); else nightOff();
+}
+
+function checkUpdate() {                        // 检查清单更新：远端 version.txt 首行 vs 本地 DOMAINS.length
+  try {
+    var x = new ActiveXObject("MSXML2.ServerXMLHTTP");
+    x.setTimeouts(5000, 5000, 5000, 5000);
+    x.open("GET", "https://raw.githubusercontent.com/fslong520/kidsblock-hta/main/version.txt", false);
+    x.send();
+    if (x.status !== 200) { log("检查失败（HTTP " + x.status + "）", "dim"); return; }
+    var lines = String(x.responseText).replace(/\r\n/g, "\n").split("\n");
+    var n = parseInt(trim(lines[0] || ""), 10);
+    if (isNaN(n)) { log("检查失败（版本行不是数字）", "dim"); return; }
+    if (n > DOMAINS.length) {
+      log("有新版本清单：远端 " + n + " > 本地 " + DOMAINS.length + "，去 GitHub 下载", "ok");
+      appendAudit("UPDATE_AVAILABLE", "remote=" + n + " local=" + DOMAINS.length);
+    } else if (n === DOMAINS.length) log("清单已是最新（" + n + "）", "ok");
+    else log("本地清单（" + DOMAINS.length + "）比远端（" + n + "）新", "dim");
+  } catch (e) { log("检查失败（无网络?）：" + e.message, "dim"); }
+}
+
+function pullUpdate() {                         // 从仓库拉取更新：密码门 + 大小校验 + 信任标记 + 二进制换血
+  if (busy) return;
+  if (!pathSafe()) { log("安装路径含特殊字符，无法拉取更新", "err"); return; }
+  if (!pwOkForDelete()) return;                  // 密码门（与删域同口径）
+  busy = true; setDisabled(true);
+  var neu = "";
+  try {
+    var x = new ActiveXObject("MSXML2.ServerXMLHTTP");
+    x.setTimeouts(5000, 5000, 5000, 5000);
+    x.open("GET", "https://raw.githubusercontent.com/fslong520/kidsblock-hta/main/version.txt", false);
+    x.send();
+    if (x.status !== 200) { log("拉取更新失败（HTTP " + x.status + "）", "dim"); return; }
+    var lines = String(x.responseText).replace(/\r\n/g, "\n").split("\n");
+    var remoteN = parseInt(trim(lines[0] || ""), 10);
+    var remoteDate = trim(lines[1] || "");
+    var remoteSize = parseInt(trim(lines[2] || ""), 10);
+    if (isNaN(remoteN) || isNaN(remoteSize)) { log("拉取更新失败（version.txt 第 3 行不是数字）", "dim"); return; }
+    var self = selfPath();
+    var localSize = -1;
+    try { localSize = fso.GetFile(self).Size; } catch (e1) { localSize = -1; }
+    if (remoteN === DOMAINS.length && remoteSize === localSize) {
+      log("已是最新（清单 " + remoteN + "，" + remoteDate + "）", "ok");
+      return;
+    }
+    var url = "https://raw.githubusercontent.com/fslong520/kidsblock-hta/main/" + encodeURIComponent("屏蔽游戏-hta.hta");
+    var y = new ActiveXObject("MSXML2.ServerXMLHTTP");
+    y.setTimeouts(5000, 5000, 5000, 5000);
+    y.open("GET", url, false);
+    y.send();
+    if (y.status !== 200) { log("拉取更新失败（HTTP " + y.status + "）", "dim"); return; }
+    neu = self + ".new";
+    var st2 = new ActiveXObject("ADODB.Stream");
+    st2.Type = 1;
+    st2.Open();
+    st2.Write(y.responseBody);
+    st2.SaveToFile(neu, 2);
+    st2.Close();
+    var sz = fso.GetFile(neu).Size;
+    if (sz !== remoteSize) {
+      try { fso.DeleteFile(neu, true); } catch (e2) {}
+      log("大小不符，中止（远端声明 " + remoteSize + "，实下 " + sz + "）", "err");
+      appendAudit("UPDATE_PULL_FAIL", "size " + sz + " != " + remoteSize);
+      return;
+    }
+    var head = "";
+    try { var tf = fso.OpenTextFile(neu, 1, false, 0); head = tf.Read(2048); tf.Close(); } catch (e3) { head = ""; }
+    if (head.indexOf("KIDS-BLOCK") < 0 || head.indexOf("var DOMAINS") < 0) {
+      try { fso.DeleteFile(neu, true); } catch (e4) {}
+      log("内容校验失败，中止（前 2048 字节缺 KIDS-BLOCK 或 var DOMAINS）", "err");
+      appendAudit("UPDATE_PULL_FAIL", "trust-marker");
+      return;
+    }
+    /* 换血：延时 6 秒 → copy self→.bak → move .new→self → 重启；全路径引号包裹，已过路径校验 */
+    var bak = self + ".bak", cmdPath = self + ".update.cmd";
+    var script = [
+      "@echo off",
+      "ping -n 6 127.0.0.1 >nul",
+      "copy /y \"" + self + "\" \"" + bak + "\" >nul",
+      "move /y \"" + neu + "\" \"" + self + "\" >nul",
+      "start \"\" mshta.exe \"" + self + "\"",
+      "del \"" + cmdPath + "\""
+    ].join("\r\n") + "\r\n";
+    writeText(cmdPath, script, false);           // ANSI/ASCII cmd
+    sh.Run('"' + cmdPath + '"', 0, false);       // 异步：不等脚本跑完，随后本窗关闭
+    appendAudit("UPDATE_PULL", "remote=" + remoteN + " size=" + remoteSize + " date=" + remoteDate);
+    log("已下载校验通过，约 6 秒后自动重启；若仍为旧版，目录内 .bak/.new 可手动处理", "ok");
+    log("密码、自定义域、守护开关与 hosts 块均在 %ProgramData% 与系统，升级不碰", "dim");
+    busy = false; setDisabled(false);
+    window.close();
+    return;
+  } catch (e) {
+    log("拉取更新失败：" + e.message, "err");
+    appendAudit("UPDATE_PULL_FAIL", e.message);
+    try { if (neu && fso.FileExists(neu)) fso.DeleteFile(neu, true); } catch (e5) {}
+  }
+  busy = false; setDisabled(false);
+}
+
+function pathSafe() {                           // 修4：安装路径含 & | < > ^ " % 时不进计划任务/拉取更新
+  var p = "";
+  try { p = selfPath(); } catch (e) { p = ""; }
+  if (/[&|<>^"%]/.test(p)) { log("安装路径含特殊字符", "err"); return false; }
+  return true;
+}
+function flagFresh(raw) {                       // 修2：flag 内容须为数字且不超过 12 小时（43200000ms）
+  var ts = parseInt(trim(String(raw)), 10);
+  if (isNaN(ts)) return false;
+  if ((new Date()).getTime() - ts > 43200000) return false;
+  return true;
+}
+function handleFlags() {                        // 计划任务拉起时的 flag 闭环；返回 true 表示已 window.close()
+  try {
+    if (fso.FileExists(FLAG_LAUNCH)) {
+      var raw1 = "";
+      try { raw1 = readText(FLAG_LAUNCH); } catch (eR1) {}
+      try { fso.DeleteFile(FLAG_LAUNCH, true); } catch (e0) {}
+      if (!flagFresh(raw1)) { log("flag 陈旧，忽略", "dim"); return false; }
+      var v = "", exp = 0;
+      if (fso.FileExists(TMP_ALLOW)) {
+        var parts = trim(readText(TMP_ALLOW)).replace(/\s+/g, " ").split(" ");
+        v = parts[0] || ""; exp = parseInt(parts[1], 10) || 0;
+      }
+      var marked = hasMark(readText(HOSTS));
+      if (exp && (new Date()).getTime() < exp) {
+        log("放行中：" + v + " 至 " + fmtHM(exp), "dim");
+        return false;
+      }
+      try { if (fso.FileExists(TMP_ALLOW)) fso.DeleteFile(TMP_ALLOW, true); } catch (e1) {}
+      runHidden('schtasks /delete /tn KidsBlockTempAllow /f');
+      if (marked) {
+        log("临时放行到期，补写屏蔽块（跳过关浏览器）…", "dim");
+        doBlock(true);
+        appendAudit("TEMP_ALLOW_EXPIRED", v || "-");
+        window.close();
+        return true;
+      }
+      log("临时放行到期，块已解除，不补写", "dim");
+      appendAudit("TEMP_ALLOW_EXPIRED_SKIP", v || "-");
+      return false;
+    }
+    if (fso.FileExists(FLAG_NIGHT)) {
+      try { fso.DeleteFile(FLAG_NIGHT, true); } catch (e2) {}
+      /* 夜间任务可任意天触发：创建时刻烧进 flag 会让第 2 天 age=24h 被 12h 门误判陈旧，故只认时段窗 */
+      var hh = (new Date()).getHours();
+      if (hh < 21 || hh > 23) { log("flag 不在夜间时段，忽略", "dim"); return false; }
+      log("夜间 22:00 自动屏蔽启动…（关浏览器为本意）", "dim");
+      doBlock(false);                           // 夜间路径不跳杀浏览器
+      appendAudit("NIGHT_RUN", "blocked");
+      window.close();
+      return true;
+    }
+  } catch (e) {
+    log("计划任务标志处理失败：" + e.message, "err");
+  }
+  return false;
 }
 
 /* ============================================================
@@ -1049,7 +1781,7 @@ function askBlock() {
   doBlock();
 }
 
-function doBlock() {
+function doBlock(fromGuard) {                  // fromGuard=true：守护/到期补写，跳过关浏览器与清缓存
   if (busy) return;
   busy = true; setDisabled(true);
   log("开始屏蔽…");
@@ -1064,12 +1796,15 @@ function doBlock() {
     var text = clean.text + buildBlock();
     writeHosts(text);
     if (clean.broken > 0) log("警告：" + clean.broken + " 处标记块不完整，已原样保留", "err");
-    log("屏蔽已生效（" + DOMAINS.length + " 个站点域名，双栈 2 行/域）", "ok");
+    log("屏蔽已生效（" + expectedCount() + " 个站点域名，双栈 2 行/域）", "ok");
+    appendAudit("BLOCK_OK", "domains=" + expectedCount());
     flushDns();
     log("缓存已刷新（ipconfig /flushdns）", "dim");
 
     // 3) 关浏览器 / 清缓存
-    if (document.getElementById("chkKill").checked) {
+    if (fromGuard) {
+      log("守护补写：关浏览器与清缓存本次跳过", "dim");
+    } else if (document.getElementById("chkKill").checked) {
       var k = killBrowsers();
       if (k > 0) { log("已关闭 " + k + " 个浏览器进程", "ok"); waitMs(1500); }
       var sw = clearServiceWorkers();
@@ -1083,16 +1818,12 @@ function doBlock() {
     if (fw.ok) log("已补充网络规则 " + fw.n + " 条", "ok");
     else log("网络规则：" + fw.msg, "err");
 
-    // 5) 自检（先出诊断两行，一次定性：路径重定向 / hosts 行是否真写进去）
-    log("HOSTS 路径：" + HOSTS, "dim");
-    var ht = readText(HOSTS);
-    log("hosts 行自检：www.4399.com=" + (ht.indexOf("0.0.0.0 www.4399.com") >= 0 ? "在" : "不在") +
-        "，www.poki.com=" + (ht.indexOf("0.0.0.0 www.poki.com") >= 0 ? "在" : "不在"), "dim");
-    var a = blockedOf("www.4399.com"), b = blockedOf("www.poki.com");
-    log("检查结果 —— 4399：" + (a === true ? "已屏蔽" : (a === false ? "未屏蔽" : "未知")) +
-        "，Poki：" + (b === true ? "已屏蔽" : (b === false ? "未屏蔽" : "未知")), (a && b) ? "ok" : "err");
+    // 5) 抽样自检（10 域：hosts 行 + ping -4）与 hosts ACL 校验
+    sampleCheck();
+    hardenHostsCheck();
   } catch (e) {
     log("失败：" + e.message, "err");
+    appendAudit("BLOCK_FAIL", e.message);
   }
   refreshState();
   busy = false; setDisabled(false);
@@ -1118,9 +1849,11 @@ function doUnblock() {
       pwLockUntil = now + 30000; pwFail = 0;
       document.getElementById("pwmsg").innerHTML = "密码错误 3 次，锁定 30 秒";
       log("解除失败：密码错误 3 次，锁定 30 秒", "err");
+      appendAudit("UNBLOCK_FAIL", "locked after 3 wrong");
     } else {
       document.getElementById("pwmsg").innerHTML = "密码错误，还可尝试 " + (3 - pwFail) + " 次";
       log("解除失败：密码错误", "err");
+      appendAudit("UNBLOCK_FAIL", "attempt=" + pwFail);
     }
     return;
   }
@@ -1135,6 +1868,7 @@ function doUnblock() {
     writeHosts(clean.text);
     if (clean.broken > 0) log("警告：" + clean.broken + " 处标记块不完整，已原样保留", "err");
     log("屏蔽规则已清除（两族标记块均删，其余原样）", "ok");
+    appendAudit("UNBLOCK_OK", "rules removed");
     flushDns();
     log("缓存已刷新（ipconfig /flushdns）", "dim");
 
@@ -1143,6 +1877,7 @@ function doUnblock() {
     else log("网络规则：" + fw.msg, "err");
   } catch (e) {
     log("失败：" + e.message, "err");
+    appendAudit("UNBLOCK_FAIL", e.message);
   }
   refreshState();
   busy = false; setDisabled(false);
@@ -1186,7 +1921,7 @@ function init() {
       log("权限未获取，可能无法生效", "err");
     }
   }
-  try { window.resizeTo(660, 660); } catch (e) {}
+  try { window.resizeTo(660, 780); } catch (e) {}
   var hardenErr = "";
   if (pwExists()) {
     try { hardenPwFile(); }                    // 幂等补跑：上轮加固失败，下次启动必定重试
@@ -1209,6 +1944,13 @@ function init() {
     setDnsDisabled(false);
     log("就绪", "dim");
   }
+  if (handleFlags()) return;                   /* 计划任务拉起：补写后即关窗，后续不再初始化 */
+  loadCustom();
+  refreshNight();
+  document.getElementById("chkGuard").checked = guardOn();
+  if (guardTimer) clearInterval(guardTimer);
+  guardTimer = setInterval(guardTick, 300000);   /* 窗口关闭即停：HTA 进程结束，定时器随之销毁 */
+  hardenHostsCheck();
   refreshState();
 }
 </script>
