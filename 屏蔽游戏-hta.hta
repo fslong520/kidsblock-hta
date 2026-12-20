@@ -1100,6 +1100,21 @@ function guardToggle() {
   guardSkipLogged = false;
 }
 var guardTimer = null, guardSkipLogged = false;
+function activeAllow() {                        /* 守护用：放行期内返回待剔域名；过期返回 null（清理归 handleFlags）；文件坏则自愈删除 */
+  if (!fso.FileExists(TMP_ALLOW)) return null;
+  var raw = "";
+  try { raw = readText(TMP_ALLOW); } catch (e) { raw = ""; }
+  var parts = trim(String(raw)).split(/[\s,]+/);      // 兼容 域,epoch 与旧格式 域 epoch
+  var dom = parts[0] || "", exp = parseInt(parts[1] || "", 10);
+  if (!dom || !CUSTOM_RE.test(dom) || isNaN(exp) || exp <= 0) {
+    appendAudit("TMP_ALLOW_CORRUPT", "len=" + String(raw).length);
+    log("临时放行文件损坏，已删除", "err");
+    try { fso.DeleteFile(TMP_ALLOW, true); } catch (e2) {}
+    return null;
+  }
+  if ((new Date()).getTime() >= exp) return null;     // 已过期：不删，等 handleFlags 清
+  return dom;
+}
 function guardTick() {                          /* setInterval 300000；HTA 窗口关闭即进程结束，定时器随之销毁 */
   if (busy || !guardOn()) return;
   try {
@@ -1108,11 +1123,13 @@ function guardTick() {                          /* setInterval 300000；HTA 窗�
       if (!guardSkipLogged) { guardSkipLogged = true; log("守护：块已解除，不补", "dim"); }
       return;
     }
-    var n = countBlockedIn(s), exp = expectedCount();
-    if (n < exp) {
-      log("守护：块不完整 " + n + "/" + exp + "，自动补写…", "dim");
-      doBlock(true);                            // 守护补写：跳过关浏览器
-      appendAudit("GUARD_REPAIR", "was=" + n + " expect=" + exp);
+    var n = countBlockedIn(s);
+    var skip = activeAllow();                    // 放行期内 → 待剔域；否则 null
+    var effExp = expectedCount() - (skip ? 1 : 0);
+    if (n < effExp) {
+      log("守护：块不完整 " + n + "/" + effExp + "，自动补写…", "dim");
+      doBlock(true, skip);                       // 守护补写：跳过关浏览器；放行域仍剔除
+      appendAudit("GUARD_REPAIR", "was=" + n + " expect=" + effExp + (skip ? " skip=" + skip : ""));
     }
   } catch (e) {
     log("守护校验失败：" + e.message, "err");
@@ -1346,7 +1363,7 @@ function tempAllow() {                          // 临时放行 30 分钟：txtC
   busy = true; setDisabled(true);
   try {
     var exp = (new Date()).getTime() + 30 * 60 * 1000;
-    writeText(TMP_ALLOW, v + " " + exp + NL, false);
+    writeText(TMP_ALLOW, v + "," + exp + NL, false);   // 域,到期epoch
     var clean = buildCleanHosts();
     writeHosts(clean.text + buildBlock(v));       // 本块剔除该域（一次性）
     flushDns();
@@ -1487,7 +1504,7 @@ function pullUpdate() {                         // 从仓库拉取更新：密�
     writeText(cmdPath, script, false);           // ANSI/ASCII cmd
     sh.Run('"' + cmdPath + '"', 0, false);       // 异步：不等脚本跑完，随后本窗关闭
     appendAudit("UPDATE_PULL", "remote=" + remoteN + " size=" + remoteSize + " date=" + remoteDate);
-    log("已下载校验通过，约 6 秒后自动重启；若仍为旧版，目录内 .bak/.new 可手动处理", "ok");
+    log("已下载校验通过，约 6 秒后自动重启；若仍为旧版，目录内 .bak/.new 及残留 .update.cmd 可手动删除", "ok");
     log("密码、自定义域、守护开关与 hosts 块均在 %ProgramData% 与系统，升级不碰", "dim");
     busy = false; setDisabled(false);
     window.close();
@@ -1521,8 +1538,8 @@ function handleFlags() {                        // 计划任务拉起时的 flag
       if (!flagFresh(raw1)) { log("flag 陈旧，忽略", "dim"); return false; }
       var v = "", exp = 0;
       if (fso.FileExists(TMP_ALLOW)) {
-        var parts = trim(readText(TMP_ALLOW)).replace(/\s+/g, " ").split(" ");
-        v = parts[0] || ""; exp = parseInt(parts[1], 10) || 0;
+        var parts = trim(readText(TMP_ALLOW)).split(/[\s,]+/);   // 兼容 域,epoch 与旧格式 域 epoch
+        v = parts[0] || ""; exp = parseInt(parts[1] || "", 10) || 0;
       }
       var marked = hasMark(readText(HOSTS));
       if (exp && (new Date()).getTime() < exp) {
@@ -1781,7 +1798,7 @@ function askBlock() {
   doBlock();
 }
 
-function doBlock(fromGuard) {                  // fromGuard=true：守护/到期补写，跳过关浏览器与清缓存
+function doBlock(fromGuard, skipDomain) {      // fromGuard=true：守护/到期补写，跳过关浏览器；skipDomain：本块仍剔除的放行域
   if (busy) return;
   busy = true; setDisabled(true);
   log("开始屏蔽…");
@@ -1793,11 +1810,12 @@ function doBlock(fromGuard) {                  // fromGuard=true：守护/到期
     // 2) 写 hosts（先清两族旧标记与残留，再追加一块 → 幂等）
     var clean = buildCleanHosts();
     log("清除旧块 " + clean.seg + " 个、清单残留行 " + clean.stray + " 条", "dim");
-    var text = clean.text + buildBlock();
+    var text = clean.text + buildBlock(skipDomain);
     writeHosts(text);
     if (clean.broken > 0) log("警告：" + clean.broken + " 处标记块不完整，已原样保留", "err");
-    log("屏蔽已生效（" + expectedCount() + " 个站点域名，双栈 2 行/域）", "ok");
-    appendAudit("BLOCK_OK", "domains=" + expectedCount());
+    var cnt = expectedCount() - (skipDomain ? 1 : 0);
+    log("屏蔽已生效（" + cnt + " 个站点域名，双栈 2 行/域）", "ok");
+    appendAudit("BLOCK_OK", "domains=" + cnt + (skipDomain ? " skip=" + skipDomain : ""));
     flushDns();
     log("缓存已刷新（ipconfig /flushdns）", "dim");
 
