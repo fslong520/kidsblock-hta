@@ -1565,7 +1565,7 @@ function handleFlags() {                        // 计划任务拉起时的 flag
       var hh = (new Date()).getHours();
       if (hh < 21 || hh > 23) { log("flag 不在夜间时段，忽略", "dim"); return false; }
       log("夜间 22:00 自动屏蔽启动…（关浏览器为本意）", "dim");
-      doBlock(false);                           // 夜间路径不跳杀浏览器
+      doBlock(false, activeAllow());            // 夜间也尊重有效放行，与守护/到期一致；放行域仍剔除，路径不跳杀浏览器
       appendAudit("NIGHT_RUN", "blocked");
       window.close();
       return true;
