@@ -1433,12 +1433,12 @@ function pullUpdate() {                         // 从仓库拉取更新：密�
     x.setTimeouts(5000, 5000, 5000, 5000);
     x.open("GET", "https://raw.githubusercontent.com/fslong520/kidsblock-hta/main/version.txt", false);
     x.send();
-    if (x.status !== 200) { log("拉取更新失败（HTTP " + x.status + "）", "dim"); return; }
+    if (x.status !== 200) { log("拉取更新失败（HTTP " + x.status + "）", "dim"); appendAudit("UPDATE_PULL_FAIL", "http=" + x.status); return; }
     var lines = String(x.responseText).replace(/\r\n/g, "\n").split("\n");
     var remoteN = parseInt(trim(lines[0] || ""), 10);
     var remoteDate = trim(lines[1] || "");
     var remoteSize = parseInt(trim(lines[2] || ""), 10);
-    if (isNaN(remoteN) || isNaN(remoteSize)) { log("拉取更新失败（version.txt 第 3 行不是数字）", "dim"); return; }
+    if (isNaN(remoteN) || isNaN(remoteSize)) { log("拉取更新失败（version.txt 第 3 行不是数字）", "dim"); appendAudit("UPDATE_PULL_FAIL", "parse"); return; }
     var self = selfPath();
     var localSize = -1;
     try { localSize = fso.GetFile(self).Size; } catch (e1) { localSize = -1; }
@@ -1451,7 +1451,7 @@ function pullUpdate() {                         // 从仓库拉取更新：密�
     y.setTimeouts(5000, 5000, 5000, 5000);
     y.open("GET", url, false);
     y.send();
-    if (y.status !== 200) { log("拉取更新失败（HTTP " + y.status + "）", "dim"); return; }
+    if (y.status !== 200) { log("拉取更新失败（HTTP " + y.status + "）", "dim"); appendAudit("UPDATE_PULL_FAIL", "http=" + y.status); return; }
     neu = self + ".new";
     var st2 = new ActiveXObject("ADODB.Stream");
     st2.Type = 1;
