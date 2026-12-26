@@ -92,7 +92,7 @@
   <div class="head">
     <div class="head-txt">
       <h1>屏蔽游戏（学生版）</h1>
-      <div class="sub">屏蔽 1044 个游戏 / 视频站点域名（724 基础 + 157 裸域 + 163 追加），一键生效</div>
+      <div class="sub">屏蔽 1279 个游戏 / 视频站点域名（724 基础 + 157 裸域 + 163 追加 + 235 2026-12-26 在线游戏站），一键生效</div>
     </div>
     <div class="head-state">当前状态：<span id="state" class="badge">读取中…</span></div>
   </div>
@@ -219,7 +219,7 @@ var ALLOWED_DOMAINS = [
   "nickjr.com","pbskids.org","chess.com","fortnite.com","lichess.org","minecraft.net","abcmouse.com","jiliguala.com"
 ];
 
-/* 抽样自检固定 10 域（均已核在内置 1044 清单内） */
+/* 抽样自检固定 10 域（均已核在内置 1279 清单内） */
 var SAMPLE_DOMAINS = [
   "www.douyin.com","www.bilibili.com","www.4399.com","www.poki.com","www.steampowered.com",
   "www.epicgames.com","www.twitch.tv","www.youtube.com","www.7k7k.com","www.crazygames.com"
@@ -232,7 +232,7 @@ var MARK_TAIL = "# ==== KIDS-BLOCK END ====";
 var OLD_HEAD  = "# ==== BLOCK-BILIBILI-DOUYIN-POKI BEGIN ====";
 var OLD_TAIL  = "# ==== BLOCK-BILIBILI-DOUYIN-POKI END ====";
 
-/* 1044 个域名：724 基础 + 157 裸域 + 163 追加（delta+4399 + round8 + round9 poki + round10 channels）；B/D/G 共 16 个放行域已排除、不拦 */
+/* 1279 个域名：724 基础 + 157 裸域 + 163 追加 + 235 online-games sweep（delta+4399 + round8 + round9 poki + round10 channels + 2026-12-26）；B/D/G 共 16 个放行域已排除、不拦 */
 var DOMAINS = [
   "www.douyin.com","douyin.com","www.iesdouyin.com","iesdouyin.com","api.amemv.com","www.amemv.com","amemv.com","www.2345.com",
   "www.duba.com","www.bilibili.com","bilibili.com","live.bilibili.com","poki.com","poki.homes","poki.us.org","360.com",
@@ -371,7 +371,38 @@ var DOMAINS = [
   "poki-games.com","poki.ac","poki.is","poki.to","poki.uk.com","poki.us.com","kipoplay.com","plix.gg",
   "media.plix.gg","html5.gamedistribution.com","h5.17173.com","return8090.com",
   // added 2026-12-19 round10 wechat channels gaps (+3; cumulative added 163)
-  "finder.video.qq.com","live.weixin.qq.com","szminorshort.weixin.qq.com"
+  "finder.video.qq.com","live.weixin.qq.com","szminorshort.weixin.qq.com",
+  // added 2026-12-26 online-games sweep (+235; cumulative added 398)
+  "hi8.com","www.hi8.com","l.hi8.com","o.hi8.com","f.hi8.com","yippygames.com","4388.fun","classicjoy.games",
+  "freegame.com","www.freegame.com","game.haiyong.site","game.lovou.pw","jlgames.cn","oldswf.com","wasmarcade.org","enazo.cn",
+  "papergames.io","nitrome.com","smashkarts.io","smashkarts.com","slowroads.io","cryzen.io","deadshot.io","venge.io",
+  "gulper.io","hexanaut.io","game.hao123.com","yucata.de","airconsole.com","albinoblacksheep.com","alfy.com","allwebgames.com",
+  "andkon.com","antstream.com","arcadia.baby","arcadiumgames.com","arcadelab.ai","betrayal.io","bonk.io","boosteroid.com",
+  "browsercraft.com","browserfps.com","classroom10x.io","classroom15x.net","classroom20x.net","classroomunblockedgames.com","copter.io","dan-ball.jp",
+  "deeeep.io","drawbattle.io","drawize.com","drawwars.io","eaglercraft.dev","eaglercraft.q13x.com","ev.io","ezclasswork.com",
+  "flasharch.com","flashlegacy.com","flashpointarchive.org","flockyard.pages.dev","freegames.org","games.co.uk","gamejolt.com","gamepuma.com",
+  "gamezhero.com","gartic.io","gats.io","gidd.io","gn-math.dev","golfparty.io","guessme.io","hexar.io",
+  "iogames.party","iogames.space","kbhgames.com","kevin.games","king.com","kirka.io","kosmi.io","linerider.com",
+  "listdle.com","lolbeans.io","lolshot.io","megaclip.games","mess.eu.org","miniblox.io","minigolfclub.io","miniplay.com",
+  "mk48.io","moomoo.io","mope.io","netgames.io","nzp.gay","oooooo.ooo","pogo.com","pizzaedition.top",
+  "pizzaeditiongames.io","play-games.com","play.fancade.com","playlin.io","powerline.io","princejs.com","quenq.com","redcoats.io",
+  "roundgames.com","sketchful.io","snokido.com","splix.io","sploder.net","stickfrag.com","strafes.io","suroi.io",
+  "survev.io","tankionline.com","topeaglerservers.com","totaljerkface.com","toughlovearena.com","ubg365.github.io","ubg98.io","ubghub.org",
+  "voxiom.io","wasm.rip","wasmarcade.com","webgames.me","webmc.xyz","webliero.com","zynga.com","zylom.com",
+  "animaljam.com","gameduell.com","ooo.oooooo.ooo","www.airconsole.com","www.albinoblacksheep.com","www.alfy.com","www.allwebgames.com","www.andkon.com",
+  "www.antstream.com","www.arcadia.baby","www.arcadelab.ai","www.betrayal.io","www.bonk.io","www.boosteroid.com","www.browsercraft.com","www.classroom10x.io",
+  "www.classroom15x.net","www.classroom20x.net","www.classroomunblockedgames.com","www.copter.io","www.dan-ball.jp","www.deadshot.io","www.deeeep.io","www.drawbattle.io",
+  "www.drawize.com","www.drawwars.io","www.eaglercraft.dev","www.ev.io","www.ezclasswork.com","www.flasharch.com","www.flashlegacy.com","www.flockyard.pages.dev",
+  "www.freegames.org","www.games.co.uk","www.gamejolt.com","www.gamepuma.com","www.gamezhero.com","www.gartic.io","www.gidd.io","www.gn-math.dev",
+  "www.guessme.io","www.hexar.io","www.iogames.party","www.iogames.space","www.kbhgames.com","www.kevin.games","www.king.com","www.kirka.io",
+  "www.kosmi.io","www.linerider.com","www.listdle.com","www.lolbeans.io","www.lolshot.io","www.megaclip.games","www.miniblox.io","www.minigolfclub.io",
+  "www.miniplay.com","www.mk48.io","www.moomoo.io","www.mope.io","www.netgames.io","www.nitrome.com","www.pogo.com","www.pizzaedition.top",
+  "www.pizzaeditiongames.io","www.play-games.com","www.powerline.io","www.princejs.com","www.quenq.com","www.redcoats.io","www.roundgames.com","www.sketchful.io",
+  "www.slowroads.io","www.smashkarts.io","www.snokido.com","www.splix.io","www.sploder.net","www.stickfrag.com","www.strafes.io","www.suroi.io",
+  "www.survev.io","www.tankionline.com","www.topeaglerservers.com","www.totaljerkface.com","www.toughlovearena.com","www.ubg365.github.io","www.ubg98.io","www.venge.io",
+  "www.wasm.rip","www.wasmarcade.com","www.webgames.me","www.webmc.xyz","www.webliero.com","www.zynga.com","www.zylom.com","www.animaljam.com",
+  "www.gameduell.com","www.yippygames.com","www.4388.fun","www.classicjoy.games","www.jlgames.cn","www.oldswf.com","www.enazo.cn","www.cryzen.io",
+  "www.gulper.io","www.hexanaut.io","www.yucata.de"
 ];
 var DOMAIN_SET = "," + DOMAINS.join(",").toLowerCase() + ",";
 
@@ -437,7 +468,7 @@ function isStray(l) {                          // 标记块之外、属于本清
   var a = t.split(" ");
   if (a.length < 2) return false;
   if (a[0] !== "0.0.0.0" && a[0] !== "::" && a[0] !== "::1") return false;
-  return inAllSet(a[1]);                       // 内置 1044 + 运行时自定义，都算自家残留
+  return inAllSet(a[1]);                       // 内置 1279 + 运行时自定义，都算自家残留
 }
 
 function buildCleanHosts() {
@@ -473,8 +504,8 @@ function buildCleanHosts() {
 
 function buildBlock(skip) {                    // skip：临时放行时本块剔除该域（一次性）
   var text = MARK_HEAD + NL;
-  var list = allDomains();                      // 内置 1044 + 自定义（运行时并集）
-  text += "# block " + list.length + " domains (724 base + 157 apex + 163 added 2026-12-19 + custom; B/D/G 16 allowed excluded)" + NL;
+  var list = allDomains();                      // 内置 1279 + 自定义（运行时并集）
+  text += "# block " + list.length + " domains (724 base + 157 apex + 398 added (163 2026-12-19 + 235 2026-12-26) + custom; B/D/G 16 allowed excluded)" + NL;
   text += "# generated by kidsblock hta; delete this marked block to uninstall" + NL;
   for (var i = 0; i < list.length; i++) {
     if (skip && list[i] === skip) continue;     // 临时放行：本块不写该域
@@ -1778,7 +1809,7 @@ function clearServiceWorkers() {
 }
 
 /* ============================================================
-   自检（两个域都在 1044 清单内）
+   自检（两个域都在 1279 清单内）
    ============================================================ */
 function blockedOf(host) {
   /* hosts 双栈写的是 0.0.0.0 与 :: 两行（IPv6 行是 ::，不是 ::1），ping 默认走 IPv6
